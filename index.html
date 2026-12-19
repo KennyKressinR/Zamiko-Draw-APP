@@ -204,6 +204,7 @@
         9.1.3  H L1009  Hoja Nuevo lienzo (#sh-n)
         9.1.4  J L3137  Fondo de un proyecto existente · contiene: fbT, bgApply, openSet, bgCfg · 1 enlaces o bloques de eventos
         9.1.5  J L3878  Nuevo lienzo: límites, resoluciones y UI · contiene: LOWEND_GB, LOWEND_CORES, HI_SIDE, HI_AREA, LOWEND, isHiRes, hiBlocked, hiMsg +20 · 10 enlaces o bloques de eventos
+        9.1.6  C+H+J    Nuevo lienzo «desde imagen» (el lienzo toma el tamaño exacto de la imagen, sin selectores manuales) y hoja Redimensionar píxeles (#sh-z: proporción bloqueada por defecto, deformación libre opcional, reversible) · contiene: NBT, nbImD, nbImgErr, RZ, rzOk, rzSet, rzUI, rzScale, rzGeoScale, rzSnap, rzRestore, rzApply, openRz · entradas: Ajustes › Lienzo, selección y transformación (#rzb) y acceso rápido «Redimensionar píxeles»
    ── GRUPO 9.2 · Guardado local
         9.2.1  J L4208  Guardado local: IndexedDB y proyectos · contiene: idb, tx, dot, snapProj, save, touch, loadImg, openP +5 · 1 enlaces o bloques de eventos
    ── GRUPO 9.3 · Inicio y galería
@@ -751,6 +752,12 @@ html[data-ui=normal] #cgs .cg.dk,html[data-ui=compacta] #cgs .cg.dk{flex:0 0 aut
 @container (min-width:440px){#nres{grid-template-columns:repeat(5,minmax(0,1fr))}#nres .chip,#nres .chip:nth-child(n+4){grid-column:auto}}
 @media (max-width:340px){.nth{width:56px;height:40px}}
 @media (max-height:420px){.nth{display:none}.nft{padding-top:6px}}
+/* · [SUBGRUPO 9.1.6 · Nuevo lienzo «desde imagen» y hoja Redimensionar píxeles (#sh-z)] */
+#sh-n .nsec[hidden]{display:none}
+.nimi{margin:8px 2px 0;font-size:12px;line-height:1.35;color:var(--mu)}.nimi.bad{color:#ef4444}
+#sh-z .nsec{margin:0 0 14px}#sh-z .rw{margin-top:4px}#sh-z .nft{grid-template-columns:minmax(0,1fr) auto}
+#zlk{width:46px;height:46px;display:grid;place-items:center;color:var(--mu)}#zlk.on{color:var(--ac)}
+#sh-z .nft b{display:block;margin:0;color:var(--tx);font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
 </style><style>/* ═══ [SECCIÓN 8 · AJUSTES Y CONTROLES · hojas de ajustes, HUD y paleta rápida] ═══ *//* ── [GRUPO 8.2 · Ajustes generales] ── *//* · [SUBGRUPO 8.2.1 · Ajustes unificados, transformar compacto e interruptor de guías] *//* ajustes unificados · transformar compacto · interruptor de guías */
 #sh-s>h3{margin:2px 0 8px}
 #sh-s .cd,#sh-s .tg,#sh-h .tg{background:var(--p2);border-radius:16px;padding:4px 16px 12px;margin-bottom:12px}
@@ -1029,6 +1036,7 @@ html.glite .flt{background:color-mix(in srgb,var(--bg) 97%,transparent);-webkit-
 <symbol id="i-shp" viewBox="0 0 24 24"><path d="M8.4 10.5L12 4l3.6 6.5H8.4z"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><circle cx="17.5" cy="17.5" r="3.5"/></symbol>
 <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 00-4 0v5"/><path d="M14 10V4a2 2 0 00-4 0v6"/><path d="M10 10.5V6a2 2 0 00-4 0v8"/><path d="M18 8a2 2 0 114 0v6a8 8 0 01-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 012.8-2.8L7 15"/></symbol>
 <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-rsz" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
 <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M9 10h.01M15 10h.01"/><path d="M12 2a8 8 0 00-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 00-8-8z"/></symbol>
 <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12c2.5-5 4.5-5 7 0s4.5 5 7 0 3-4 6-2"/></symbol>
 <symbol id="i-s-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 010-8 5 5 0 019.5-1A4.5 4.5 0 0117 18z"/></symbol>
@@ -1194,8 +1202,8 @@ html.glite .flt{background:color-mix(in srgb,var(--bg) 97%,transparent);-webkit-
       1) Forma: 4 fichas con la proporción dibujada · 2) Tamaño: tamaños rápidos en rejilla pareja (o Ancho/Alto exactos si es Personalizado)
       3) Fondo: selector + opciones compactas · 4) Pie fijo: vista previa + medidas + estado de memoria + botón Crear (siempre a la vista).
       Cada rejilla llena filas completas (sin botones sueltos) y se adapta al ancho de la hoja con container queries. -->
- <section class="nsec"><h4>Formato</h4><div class="seg" id="ncat" role="group" aria-label="Categoría"></div><div id="npr" role="group" aria-label="Proporción"></div></section>
- <section class="nsec"><h4>Resolución</h4>
+ <section class="nsec" id="nsf"><h4>Formato</h4><div class="seg" id="ncat" role="group" aria-label="Categoría"></div><div id="npr" role="group" aria-label="Proporción"></div></section>
+ <section class="nsec" id="nsr"><h4>Resolución</h4>
   <div id="nres" role="group" aria-label="Tamaños rápidos"></div>
   <div id="ncs"><div class="ncr"><label>Ancho (px)<input type="number" id="ncw" inputmode="numeric" min="8" max="4096"></label><button class="ib" id="ncx" type="button" title="Intercambiar ancho y alto" aria-label="Intercambiar ancho y alto"><svg class="ic"><use href="#i-flip"/></svg></button><label>Alto (px)<input type="number" id="nch" inputmode="numeric" min="8" max="4096"></label></div><div id="ncp" role="group" aria-label="Tamaños rápidos"></div></div>
   <p class="nwn" id="nwn" role="status" hidden></p></section>
@@ -1203,6 +1211,15 @@ html.glite .flt{background:color-mix(in srgb,var(--bg) 97%,transparent);-webkit-
   <div class="seg" id="bgt" role="group" aria-label="Fondo del lienzo"><button type="button" data-t="w">Blanco</button><button type="button" data-t="c">Color</button><button type="button" data-t="i">Imagen</button></div>
   <div id="bgo"></div></section>
  <div class="nft"><div class="nth"><canvas id="bgp" width="320" height="180" aria-label="Vista previa del lienzo"></canvas></div><div class="nin"><b id="ndim"></b><span class="nst" id="nst" role="status"></span></div><button class="pri" id="mk" type="button" aria-label="Crear lienzo">Crear</button></div>
+</div>
+<!-- · [SUBGRUPO 9.1.6 · Hoja Redimensionar píxeles (#sh-z)] -->
+<div class="sh" id="sh-z"><h3>Redimensionar píxeles</h3>
+ <section class="nsec"><p class="hint" id="zcur"></p>
+  <div class="ncr"><label>Ancho (px)<input type="number" id="zw" inputmode="numeric" min="8"></label><span id="zlk" aria-hidden="true"><svg class="ic"><use href="#i-lock"/></svg></span><label>Alto (px)<input type="number" id="zh" inputmode="numeric" min="8"></label></div>
+  <label class="rw">Deformación libre (proporción no bloqueada)<input type="checkbox" class="swt" id="zf"></label>
+  <p class="hint" id="zfh"></p>
+  <p class="nwn" id="znw" role="status" hidden></p></section>
+ <div class="nft"><div class="nin"><b id="zdim"></b><span class="nst" id="zst" role="status"></span></div><button class="pri" id="zgo" type="button">Aplicar</button></div>
 </div>
 <!-- ═══ [SECCIÓN 6 · CAPAS] ═══ -->
 <!-- ── [GRUPO 6.1 · Lista y propiedades de capas] ── -->
@@ -1273,6 +1290,7 @@ html.glite .flt{background:color-mix(in srgb,var(--bg) 97%,transparent);-webkit-
    <div class="seg" id="uis"><button data-u=".6">Micro</button><button data-u=".72">Mínima</button><button data-u=".85">Compacta</button></div>
    <label class="rw">Mostrar controles de pincel<input type="checkbox" class="swt" id="s_ct"></label></section>
   <section class="cd"><h4>Fondo del lienzo</h4><div class="seg" id="fbt" style="margin-top:8px"><button data-t="w">Blanco</button><button data-t="c">Color</button><button data-t="i">Imagen</button></div><div id="fbo"></div></section>
+  <section class="cd"><h4>Tamaño del lienzo</h4><p class="hint">Cambia el ancho y el alto en píxeles. Se reescalan todas las capas y cuadros, y se puede deshacer.</p><button class="tb" id="rzb">Redimensionar píxeles</button></section>
   <section class="cd"><h4>Toques accidentales</h4><p class="hint">Al pellizcar para hacer zoom o mover el lienzo, el primer dedo no pinta ni selecciona. Con lápiz óptico se ignora la palma de la mano.</p>
    <label class="rw">Protección anti toques<input type="checkbox" class="swt" id="s_ta"></label>
    <label class="rw"><span>Espera antes de pintar</span><span class="rr"><input type="range" id="s_td" min="0" max="300" step="10"><output id="o_td"></output></span></label></section>
@@ -1556,6 +1574,7 @@ function swp(a,b){
   if(TF){tfCancel();if(a===H1)return}
   let h;do{h=a.pop()}while(h&&h.c&&!(frames.includes(h.f)&&h.f.includes(h.c)));if(!h)return;
   if(h.ly){if(!lyOk(h.ly))return;b.push({tl:h.tl,ly:lySnap()});lyRestore(h.ly);hpre=null;build();layersUI();touch();return}
+  if(h.rz){const n=rzSnap();if(rzRestore(h.rz))b.push({tl:h.tl,rz:n});return}
   const o={tl:h.tl};
   if(h.c){const x=h.c.getContext('2d');o.c=h.c;o.f=h.f;o.img=x.getImageData(0,0,W,H);x.putImageData(h.img,0,0);cur=frames.indexOf(h.f);li=h.f.indexOf(h.c)}
   if(h.s){o.s=selCap();selRestore(h.s)}
@@ -2333,7 +2352,7 @@ const GHK={md:applyTheme,bgs:applyTheme,gl:applyTheme,fl:applyTheme,nl:applyThem
 const PNK={op:cqSync,sc:cqSync,sa:cqSync,tp:cqSync,hd:cqSync,ae:cqSync,fl:cqSync,pp:cqSync,sz:cqSync};
 GENX.penq=(o,body,rb)=>{buildGroups(body,TS.p.g.filter(g=>PNQ.includes(g.t)),S.pen,'p',rb,()=>{persist();try{syncSz()}catch(_){}},PNK,{})};
 GENX.selq=(o,body,rb)=>{buildGroups(body,TS.l.g.filter(g=>g.t==='Combinar selecciones'),S.sel,'l',rb,()=>persist(),{},{})};
-const MVS={'Lienzo, selección y transformación':['s_on','fbt','gbtn'],'Interfaz y apariencia':['qcfg'],'Sistema y proyectos':['rst','kbtn']};
+const MVS={'Lienzo, selección y transformación':['s_on','fbt','rzb','gbtn'],'Interfaz y apariencia':['qcfg'],'Sistema y proyectos':['rst','kbtn']};
 function apSheet(){
   const b=$('sap'),lg=$('lgc');if(!b||!lg)return;const sh=$('sh-s'),keep=sh.scrollTop,ids=Object.values(MVS).flat();
   ids.forEach(id=>{const e=$(id);if(e)lg.append(e.closest('section'))});b.innerHTML='';
@@ -2581,6 +2600,7 @@ const QA=[
  ['settings','set','Ajustes',()=>openSet(),null],
  ['play','play','Reproducir',()=>$('play').click(),()=>playing],
  ['export','exp','Exportar',()=>openExport(),null],
+ ['resize','rsz','Redimensionar píxeles',()=>openRz(),null],
  ['lalpha','alpha','Bloqueo alfa',()=>$('lal').click(),()=>!!(L[li]&&L[li].a)],
  ['rot','lock','Rotación del lienzo (candado)',()=>rotT(),()=>!!S.rot],
  ['lclip','clip','Recorte',()=>$('lclip').click(),()=>!!(L[li]&&L[li].c)],
@@ -2594,7 +2614,7 @@ const QA=[
  ['lselop','selop','Seleccionar opacidad',()=>lySelOp(),null],
  ['bgv','bgv','Fondo del lienzo',()=>vbgCycle(),()=>!!(S.vbg|0)]
 ];
-const QGR={shape:'Herramientas',select:'Herramientas',eyd:'Herramientas',hand:'Herramientas',stab:'Herramientas',onion:'Animación',audio:'Animación',play:'Animación',grid:'Vista',guides:'Vista',reset:'Vista',rot:'Vista',bgv:'Vista',layers:'Capas',import:'Capas',lalpha:'Capas',lclip:'Capas',lmove:'Capas',lflh:'Capas',lflv:'Capas',lmerge:'Capas',ldel:'Capas',llock:'Capas',lsolo:'Capas',lselop:'Capas',settings:'Proyecto',export:'Proyecto'};
+const QGR={shape:'Herramientas',select:'Herramientas',eyd:'Herramientas',hand:'Herramientas',stab:'Herramientas',onion:'Animación',audio:'Animación',play:'Animación',grid:'Vista',guides:'Vista',reset:'Vista',rot:'Vista',bgv:'Vista',layers:'Capas',import:'Capas',lalpha:'Capas',lclip:'Capas',lmove:'Capas',lflh:'Capas',lflv:'Capas',lmerge:'Capas',ldel:'Capas',llock:'Capas',lsolo:'Capas',lselop:'Capas',settings:'Proyecto',export:'Proyecto',resize:'Proyecto'};
 function rotT(){S.rot=S.rot?0:1;cv.style.transition='transform .22s ease';applyV();setTimeout(()=>cv.style.transition='',260);persist();toast('Rotación del lienzo '+(S.rot?'activada (abierto)':'desactivada (cerrado)'))}
 const qOk=q=>MODE!=='d'||!['onion','audio','play'].includes(q[0]);
 function qaUI(){
@@ -4574,7 +4594,7 @@ const lastT={};
 [['pen','pen','p'],['era','era','e'],['buc','buc','f'],['shp','shp','h'],['sel','sel','l']].forEach(([id,t,sh])=>{
   $(id).onclick=()=>{const n=Date.now();if(n-(lastT[id]||0)<400){lastT[id]=0;setTool(t);toolSheet(sh);sheet('t')}else if(t==='shp'){setTool(t);toolSheet(sh);sheet('t')}else if(t==='sel'&&tool===t){setTool('pen');lastT[id]=n}else{setTool(t);lastT[id]=n}};
 });
-function sheet(id){$('ov').classList.add('on');$('ov').classList.toggle('mid',id==='pm');['c','l','s','n','b','t','x','k','a','g','i','h','pm','fx'].forEach(k=>$('sh-'+k).classList.toggle('on',k===id))}
+function sheet(id){$('ov').classList.add('on');$('ov').classList.toggle('mid',id==='pm');['c','l','s','n','b','t','x','k','a','g','i','h','pm','fx','z'].forEach(k=>$('sh-'+k).classList.toggle('on',k===id))}
 $('ov').onclick=e=>{if(e.target===$('ov'))$('ov').classList.remove('on')};
 $('colb').onclick=()=>{recUI();palUI();applyHS($('col').value);sheet('c')};$('lay').onclick=()=>{layersUI();sheet('l')};$('set').onclick=()=>openSet();
 /* ═══ [SECCIÓN 5 · COLOR · selector, paletas y cuentagotas] ═══ */
@@ -4676,20 +4696,25 @@ const nbRat=()=>NB.cat===3?[16,9]:NCAT[NB.cat][1][NB.pr][0].split(':').map(Numbe
 const RESP=[['Mini',64],['Pequeño',128],['Medio',256],['Grande',512],['Máx.',1024]],resL=()=>NB.px?RESP:RES;
 const dimsOf=i=>{const s=resL()[i][1],[a,b]=nbRat();return a>=b?[Math.round(s*a/b),s]:[s,Math.round(s*b/a)]};
 function nbCat(i){const old=nbDims();if(i===3&&!NB.xs){NB.xs=1;if(!(NB.px?S.pw&&S.ph:S.cw&&S.ch)){NB.w=Math.round(old[0]);NB.h=Math.round(old[1])}}NB.cat=i;NB.pr=0;NB.sh=i===3?'x':'p';nbUI()}
-const nbDims=()=>NB.sh==='x'?[NB.w,NB.h]:dimsOf(NB.r);
+/* «desde imagen»: el lienzo toma el ancho y alto EXACTOS de la imagen (NB.im); sin imagen válida no se puede crear */
+let NBT=0;
+const nbImD=()=>NB.t==='i'&&NB.im?[NB.im.naturalWidth||NB.im.width,NB.im.naturalHeight||NB.im.height]:null;
+const nbImgErr=(w,h)=>Math.min(w,h)<8?'La imagen es demasiado pequeña: el mínimo es 8 px por lado.':Math.max(w,h)>4096?'La imagen mide '+w+' × '+h+' px y el máximo es 4096 px por lado. Usa una imagen más pequeña.':NB.px&&!pxOk(w,h)?'Pixel Art: un lado máx. 1024 y ninguno sobre 2048 (la imagen mide '+w+' × '+h+' px).':'';
+const nbDims=()=>nbImD()||(NB.sh==='x'?[NB.w,NB.h]:dimsOf(NB.r));
 function cover(g,im,w,h){const r=Math.max(w/im.width,h/im.height),dw=im.width*r,dh=im.height*r;g.drawImage(im,(w-dw)/2,(h-dh)/2,dw,dh)}
 function nbPrev(){
-  const[w,h]=nbDims(),k=Math.min(320/w,180/h),v=$('bgp');v.width=Math.max(1,Math.round(w*k));v.height=Math.max(1,Math.round(h*k));
+  const im=NB.t==='i',D=nbImD(),[w,h]=D||(im?[16,9]:nbDims()),k=Math.min(320/w,180/h),v=$('bgp');v.width=Math.max(1,Math.round(w*k));v.height=Math.max(1,Math.round(h*k));
   const x=v.getContext('2d');x.fillStyle=NB.t==='c'?NB.c:'#fff';x.fillRect(0,0,v.width,v.height);
-  if(NB.t==='i'&&NB.im)cover(x,NB.im,v.width,v.height);
+  if(D)x.drawImage(NB.im,0,0,v.width,v.height);
   /* peso: 0 cómodo · 1 usa más memoria · 2 muy pesado · 3 bloqueado (gama muy baja, ver LOWEND) */
-  const blk=hiBlocked(w,h),noimg=NB.t==='i'&&!NB.im,px=w*h,lv=blk?3:px>(NB.m==='a'?3e6:8e6)?2:px>1.5e6?1:0,s=$('nst'),n=$('nwn');
-  $('mk').disabled=noimg||blk||(NB.px&&!pxOk(w,h));$('ndim').textContent=w+' × '+h+' px';
-  s.textContent=noimg?'Falta la imagen':['Tamaño cómodo','Usa más memoria','Muy pesado','Bloqueado'][lv];s.dataset.l=noimg?1:lv;
+  const noimg=im&&!D,er=D?nbImgErr(w,h):'',blk=!noimg&&hiBlocked(w,h),px=w*h,lv=blk?3:px>(NB.m==='a'?3e6:8e6)?2:px>1.5e6?1:0,s=$('nst'),n=$('nwn');
+  $('mk').disabled=noimg||!!er||blk||(NB.px&&!pxOk(w,h));$('ndim').textContent=noimg?'—':w+' × '+h+' px';
+  s.textContent=NB.ld?'Cargando imagen…':NB.er?NB.er:noimg?'Falta la imagen':er?'Imagen no válida':['Tamaño cómodo','Usa más memoria','Muy pesado','Bloqueado'][lv];s.dataset.l=NB.ld||noimg?1:NB.er||er?3:lv;
   n.hidden=lv<2;n.textContent=blk?hiMsg():'Muy pesado: puede ir lento o cerrarse.';
 }
 function nbUI(){
   document.querySelectorAll('#bgt button').forEach(b=>{const on=b.dataset.t===NB.t;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  $('nsf').hidden=$('nsr').hidden=NB.t==='i';/* «desde imagen»: sin selectores de tamaño manual */
   {const C=$('ncat');C.innerHTML='';NCAT.forEach(([n],i)=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.className=i===NB.cat?'on':'';b.setAttribute('aria-pressed',i===NB.cat);b.onclick=()=>nbCat(i);C.append(b)});
   const P=$('npr'),c3=NB.cat===3;P.className=c3?'off':'';P.innerHTML='';if(!c3)NCAT[NB.cat][1].forEach(([r,n],i)=>{const[a,b]=r.split(':').map(Number),k=24/Math.max(a,b),e=document.createElement('button');e.type='button';e.className='chip'+(i===NB.pr?' on':'');e.innerHTML='<span class="ri"><i></i></span><b></b><small></small>';const t=e.firstChild.firstChild;t.style.width=Math.max(6,Math.round(a*k))+'px';t.style.height=Math.max(6,Math.round(b*k))+'px';e.children[1].textContent=r;e.lastChild.textContent=n;e.onclick=()=>{NB.pr=i;nbUI()};P.append(e)})}
   const R=$('nres');R.innerHTML='';const cu=NB.sh==='x';R.style.display=cu?'none':'';$('ncs').classList.toggle('on',cu);if(cu){$('ncw').max=$('nch').max=NB.px?PXMAX:4096;$('ncw').value=NB.w;$('nch').value=NB.h;nbCP()}
@@ -4705,8 +4730,15 @@ function nbUI(){
   if(NB.t==='i'){
     const l=document.createElement('label');l.className='tb nimg';l.append(NB.im?'Cambiar imagen':'Elegir imagen');
     const f=document.createElement('input');f.type='file';f.accept='image/*';f.hidden=true;
-    f.onchange=async()=>{const fl=f.files[0];if(!fl)return;const u=URL.createObjectURL(fl),im=await loadImg(u);URL.revokeObjectURL(u);if(!im)return;NB.im=im;nbUI()};
+    f.onchange=async()=>{const fl=f.files[0];if(!fl)return;const nb=NB,tk=++NBT;nb.im=null;nb.er='';nb.ld=1;nbUI();
+      let im=null;const u=URL.createObjectURL(fl);try{im=await loadImg(u)}catch(_){}URL.revokeObjectURL(u);
+      if(nb!==NB||tk!==NBT)return;nb.ld=0;
+      const iw=im&&(im.naturalWidth||im.width),ih=im&&(im.naturalHeight||im.height);
+      if(iw&&ih)nb.im=im;else{nb.er='No se pudo abrir la imagen';toast(nb.er)}
+      nbUI()};
     l.append(f);o.append(l);
+    const D=nbImD(),er=D?nbImgErr(D[0],D[1]):'',msg=NB.er||er||(D&&hiBlocked(D[0],D[1])?hiMsg():''),p=document.createElement('p');p.className='nimi'+(msg?' bad':'');
+    p.textContent=NB.ld?'Cargando imagen…':msg||(D?'El lienzo tendrá el tamaño exacto de la imagen: '+D[0]+' × '+D[1]+' px.':'El lienzo tomará el ancho y el alto exactos de la imagen que elijas.');o.append(p);
   }
   nbPrev();
 }
@@ -4721,11 +4753,74 @@ const pxFix=k=>{if(!NB.px)return;const o=k==='w'?'h':'w';if(NB[k]>PXMIN&&NB[o]>P
 [['ncw','w'],['nch','h']].forEach(([id,k])=>{$(id).oninput=()=>{NB[k]=NCL($(id).value);pxFix(k);nbPrev()};$(id).onchange=()=>{$(id).value=NB[k];pxFix(k);nbCP();nbPrev()}});
 $('ncx').onclick=()=>{[NB.w,NB.h]=[NB.h,NB.w];nbUI()};
 $('mk').onclick=()=>{
+  if(NB.t==='i'){const D=nbImD();if(NB.ld||!D){nbUI();return}const er=nbImgErr(D[0],D[1]);if(er){toast(er);return}}
   const[w,h]=nbDims();if(NB.px&&!pxOk(w,h)){toast('Pixel Art: un lado máx. 1024 y ninguno sobre 2048');return}if(!hiGuard(w,h))return;let g={t:'w'};
   if(NB.t==='c')g={t:'c',c:NB.c};
-  if(NB.t==='i'&&NB.im){const c=document.createElement('canvas');c.width=w;c.height=h;cover(c.getContext('2d'),NB.im,w,h);g={t:'i',u:c.toDataURL('image/jpeg',.9)}}
-  if(NB.sh==='x'){if(NB.px){S.pw=w;S.ph=h}else{S.cw=w;S.ch=h}persist()}$('ov').classList.remove('on');newP(g,w,h,NB.m,NB.px);
+  if(NB.t==='i'){let u='';try{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(NB.im,0,0,w,h);u=c.toDataURL('image/jpeg',.9)}catch(_){}
+    if(!/^data:image\/jpeg/.test(u)){toast('No se pudo preparar la imagen');return}g={t:'i',u}}
+  if(NB.sh==='x'&&NB.t!=='i'){if(NB.px){S.pw=w;S.ph=h}else{S.cw=w;S.ch=h}persist()}$('ov').classList.remove('on');newP(g,w,h,NB.m,NB.px);
 };
+/* · [SUBGRUPO 9.1.6 · Redimensionar píxeles del lienzo (#sh-z)] · contiene: RZ, rzOk, rzSet, rzUI, rzScale, rzGeoScale, rzSnap, rzRestore, rzApply, openRz */
+/* reescala TODAS las capas y cuadros al nuevo tamaño. Proporción bloqueada por defecto (el otro eje se calcula solo); con «Deformación libre» ancho y alto son independientes.
+   Reversible: Deshacer/Rehacer guardan los lienzos anteriores (entrada tipo rz en H1/R1, ver swp). */
+let RZ={f:0,w:0,h:0,b:0};
+const rzMax=()=>PX?PXMAX:4096,rzOk=(w,h)=>w>=8&&h>=8&&(PX?pxOk(w,h):w<=4096&&h<=4096);
+function rzSet(k,v){
+  const mx=rzMax();v=Math.max(8,Math.min(mx,Math.round(+v)||8));
+  if(RZ.f){RZ[k]=v;return}
+  const o=k==='w'?'h':'w',q=k==='w'?H/W:W/H;let u=Math.round(v*q);
+  if(u<8){u=8;v=Math.min(mx,Math.round(u/q))}else if(u>mx){u=mx;v=Math.max(8,Math.round(u/q))}
+  RZ[k]=v;RZ[o]=u;
+}
+function rzUI(skip){
+  const w=RZ.w,h=RZ.h,ok=rzOk(w,h),same=w===W&&h===H,blk=hiBlocked(w,h),px=w*h,lv=blk?3:px>(MODE==='a'?3e6:8e6)?2:px>1.5e6?1:0,s=$('zst'),n=$('znw');
+  if(skip!=='w')$('zw').value=w;if(skip!=='h')$('zh').value=h;
+  $('zf').checked=!!RZ.f;$('zlk').classList.toggle('on',!RZ.f);$('zlk').querySelector('use').setAttribute('href','#i-'+(RZ.f?'unlock':'lock'));
+  $('zcur').textContent='Tamaño actual: '+W+' × '+H+' px. Se reescalan todas las capas y cuadros.';
+  $('zfh').textContent=RZ.f?'Ancho y alto cambian por separado: el dibujo se puede estirar o aplastar.':'Proporción bloqueada ('+W+' : '+H+'): al cambiar un lado, el otro se ajusta solo para no deformar el dibujo.';
+  const er=ok?'':PX?'Pixel Art: un lado máx. 1024 y ninguno sobre 2048.':'Tamaño permitido: de 8 a 4096 px por lado.';
+  $('zdim').textContent=w+' × '+h+' px';
+  s.textContent=er?'No válido':same?'Sin cambios':['Tamaño cómodo','Usa más memoria','Muy pesado','Bloqueado'][lv];s.dataset.l=er?3:same?1:lv;
+  n.hidden=!er&&lv<2;n.textContent=er||(blk?hiMsg():'Muy pesado: puede ir lento o cerrarse.');
+  $('zgo').disabled=!ok||same||blk;
+}
+[['zw','w'],['zh','h']].forEach(([id,k])=>{
+  $(id).oninput=()=>{const x=Math.round(+$(id).value);if(x>=8){rzSet(k,x);rzUI(k)}else $('zgo').disabled=true};
+  $(id).onchange=()=>{rzSet(k,$(id).value);rzUI()};
+});
+$('zf').onchange=()=>{RZ.f=$('zf').checked?1:0;if(!RZ.f)rzSet('w',RZ.w);rzUI()};
+function rzScale(c,nw,nh){const n=document.createElement('canvas');n.width=nw;n.height=nh;const g=n.getContext('2d');g.imageSmoothingEnabled=!PX;g.imageSmoothingQuality='high';g.drawImage(c,0,0,c.width,c.height,0,0,nw,nh);return n}
+function rzGeoScale(sx,sy){const r=v=>Math.round(v*100)/100;GD.h=GD.h.map(y=>r(y*sy));GD.v=GD.v.map(x=>r(x*sx));if(Array.isArray(GD.pv))GD.pv=GD.pv.map(p=>[r(p[0]*sx),r(p[1]*sy)]);if(SY.x!=null)SY.x=r(SY.x*sx);if(SY.y!=null)SY.y=r(SY.y*sy);if(RL.x!=null)RL.x=r(RL.x*sx);if(RL.y!=null)RL.y=r(RL.y*sy)}
+/* snapshot = tamaño + lienzos de cada cuadro (por identidad); al restaurar, un cuadro o capa creado después se reescala al tamaño anterior en vez de perderse */
+const rzSnap=()=>({w:W,h:H,m:new Map(frames.map(f=>[f,f.slice()]))});
+function rzRestore(s){
+  let cols;try{cols=frames.map(f=>{const c=s.m.get(f);return c&&c.length===L.length?c:f.map(x=>rzScale(x,s.w,s.h))})}catch(e){toast('No hay memoria suficiente para deshacer el cambio de tamaño');return false}
+  const sx=s.w/W,sy=s.h/H;
+  setSize(s.w,s.h);frames.forEach((f,i)=>{f.length=0;cols[i].forEach(c=>f.push(c))});rzGeoScale(sx,sy);
+  ovr=null;clearSel(1);hpre=null;lastSnap=null;
+  setBg(bg).then(()=>{resetV();build();layersUI();touch()});return true;
+}
+async function rzApply(){
+  const nw=RZ.w,nh=RZ.h;
+  if(!proj||playing||RZ.b||!rzOk(nw,nh)||(nw===W&&nh===H)||!hiGuard(nw,nh))return;
+  RZ.b=1;$('zgo').disabled=true;
+  try{
+    if(pend)commit();if(TF)tfApply();
+    const old=rzSnap(),sx=nw/W,sy=nh/H;let cols;
+    try{cols=frames.map(f=>f.map(c=>rzScale(c,nw,nh)))}catch(e){toast('No hay memoria suficiente para este tamaño');rzUI();return}
+    setSize(nw,nh);frames.forEach((f,i)=>{f.length=0;cols[i].forEach(c=>f.push(c))});
+    rzGeoScale(sx,sy);ovr=null;clearSel(1);hpre=null;
+    H1.push({tl:tool,rz:old});if(H1.length>maxH())H1.shift();R1.length=0;lastSnap=null;
+    await setBg(bg);resetV();build();layersUI();touch();
+    $('ov').classList.remove('on');toast('Lienzo: '+nw+' × '+nh+' px');
+  }finally{RZ.b=0}
+}
+$('zgo').onclick=rzApply;
+function openRz(){
+  if(!proj||playing)return;if(pend)commit();if(TF)tfApply();
+  RZ={f:0,w:W,h:H,b:0};rzUI();sheet('z');
+}
+$('rzb').onclick=openRz;
 setHex('#3b82f6');pidx=4;recUI();palUI();
 [['on','on',1],['ob','ob'],['of','of'],['pc','pc'],['fc','fc'],['oo','oo']].forEach(([id,k,ck])=>{
   const e=$('s_'+id),o=$('o_'+id);e[ck?'checked':'value']=S[k];
