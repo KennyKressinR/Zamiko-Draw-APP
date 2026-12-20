@@ -1,832 +1,213 @@
-# ══════════════════════════════════════════════════════════════════════════════
-#  Zamiko Draw -> APK de Android (GitHub Actions + Capacitor)
+# ═════════════════════════════════════════════════════════════════════════════
+# ZAMIKO DRAW · APK de Android compilada desde index.html (el MISMO que publica GitHub Pages)
 #
-#  Ruta de este archivo:  .github/workflows/build.yml
-#  Archivos sueltos en la raiz del repo:
-#    index.html    la app (el .html de Zamiko Draw, renombrado)
-#    version.txt   opcional · v1.0, v1.1, v1.2... (sube el numero para una version nueva)
-#    icon.png      opcional · cuadrado (ideal 1024x1024)
+# ÍCONO DE LA APP  →  el ÚNICO archivo que cambias es:  icon/icon.png
+#   • PNG cuadrado de 1024 × 1024 px (mínimo recomendado 512 × 512).
+#   • Súbelo al repositorio con ESE nombre y en ESA carpeta (reemplaza el anterior).
+#   • Al hacer commit, este workflow se ejecuta solo, regenera TODOS los íconos de
+#     Android (normales, redondos y adaptativos) y deja la APK nueva en «Artifacts».
+#   • No hace falta tocar ningún otro archivo ni carpeta de Android: la carpeta
+#     android/ se crea limpia en cada compilación (reproducible).
 #
-#  Resultado: el APK firmado queda en Releases (tag vX.Y) y en Actions > Artifacts.
-#
-#  Guardado de archivos: las exportaciones de la app (PNG, JPG, WEBP, GIF, video MP4/WebM,
-#  ZIP, ORA, pinceles) se guardan solas en el telefono:
-#    imagenes y GIF -> Pictures/Zamiko Draw   (Galeria)
-#    videos         -> Movies/Zamiko Draw     (Galeria)
-#    zip, ora, json -> Download/Zamiko Draw
-#  Android 10+ no necesita permiso para eso; en Android 9 o menor se pide el permiso de
-#  almacenamiento al guardar. Tambien quedan declarados: fotos y videos, microfono y vibracion.
-#
-#  Firma: la primera vez se crea zamiko.keystore y se guarda en el repo; asi cada version
-#  nueva se instala encima de la anterior sin desinstalar. NO la borres. Si el repo es
-#  publico, cualquiera podria usar esa firma: conviene tenerlo privado.
-# ══════════════════════════════════════════════════════════════════════════════
-
-name: Compilar APK
+# SI YA TIENES un build.yml que funciona y prefieres NO reemplazarlo: copia solo el
+# paso «Generar los íconos de Android…» (marcado con ▼▼▼ / ▲▲▲) justo ANTES del paso
+# que ejecuta ./gradlew, y añade 'icon/**' a on.push.paths si tu archivo usa filtros.
+# ═════════════════════════════════════════════════════════════════════════════
+name: Build Android APK
 
 on:
   push:
-    branches: ["**"]
+    branches: [main, master]
+    paths:
+      - 'index.html'
+      - 'icon/**'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 
 permissions:
-  contents: write
-
-concurrency:
-  group: apk-${{ github.ref }}
-  cancel-in-progress: true
+  contents: read
 
 env:
   APP_NAME: "Zamiko Draw"
-  APP_ID: "app.zamiko.draw"
-  HTML_FILE: "index.html"
-  CAPACITOR_MAJOR: "7"
-  KEYSTORE_FILE: "zamiko.keystore"
-  KEY_ALIAS: "zamiko"
-  KEY_PASS: "zamiko-draw-firma"
+  # ⚠ Usa el MISMO id que tu APK ya instalada. Si lo cambias, Android la ve como OTRA app
+  #   (no se actualiza encima y los proyectos guardados en la anterior no aparecen).
+  APP_ID: "com.zamiko.draw"
+  ICON_SRC: "icon/icon.png"
+  # Color de fondo de los íconos adaptativos: "auto" = el color del borde de tu imagen
+  # (si el borde es transparente usa #1C252E) · o fija uno, p. ej. "#1C252E".
+  ICON_BG: "auto"
+  CAP_VERSION: "6"
 
 jobs:
   apk:
-    name: Compilar y firmar APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Descargar el repositorio
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
-      - name: Instalar Node 22
-        uses: actions/setup-node@v7
+      - name: Comprobar archivos de entrada
+        run: |
+          test -f index.html || { echo "::error::Falta index.html en la raíz del repositorio"; exit 1; }
+          if [ -f "$ICON_SRC" ]; then echo "Ícono base: $ICON_SRC"; else echo "::warning::No existe $ICON_SRC; se usará el ícono por defecto de Capacitor"; fi
+
+      - name: Instalar Node
+        uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20
 
-      - name: Instalar Java 21
-        uses: actions/setup-java@v6
+      - name: Instalar Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 17
 
-      - name: Leer version y archivos
+      - name: Preparar la web (index.html y el ícono)
         run: |
-          set -euo pipefail
+          rm -rf www && mkdir -p www
+          cp index.html www/index.html
+          if [ -d icon ]; then cp -r icon www/icon; fi
 
-          # Version: version.txt (v1.0, v1.1, 1.2.3...). Si no existe usa 1.0
-          RAW=""
-          if [ -f version.txt ]; then RAW="$(tr -d '[:space:]\357\273\277' < version.txt)"; fi
-          RAW="${RAW#[vV]}"
-          [ -n "$RAW" ] || RAW="1.0"
-          if ! [[ "$RAW" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
-            echo "::error file=version.txt::Version no valida: '$RAW'. Usa algo como v1.0 o v1.2.3"
-            exit 1
-          fi
-          IFS=. read -r MA MI PA <<< "$RAW"
-          CODE=$(( 10#${MA:-0} * 10000 + 10#${MI:-0} * 100 + 10#${PA:-0} ))
-          SAFE="$(printf '%s' "$APP_NAME" | tr -cd '[:alnum:]')"
-
-          # HTML de la app
-          SRC="$HTML_FILE"
-          if [ ! -f "$SRC" ]; then
-            SRC=""
-            for f in ./*.html; do
-              if [ -f "$f" ]; then SRC="$f"; break; fi
-            done
-          fi
-          if [ -z "$SRC" ] || [ ! -f "$SRC" ]; then
-            echo "::error::No encuentro $HTML_FILE (ni ningun .html) en la raiz del repositorio"
-            exit 1
-          fi
-
-          {
-            echo "VER_NAME=$RAW"
-            echo "VER_CODE=$CODE"
-            echo "APK_FILE=${SAFE}-v${RAW}.apk"
-            echo "HTML_SRC=$SRC"
-            echo "WORK=$RUNNER_TEMP/apk"
-          } >> "$GITHUB_ENV"
-          echo "Version $RAW (codigo $CODE) - HTML: $SRC"
-
-      - name: Firma estable (se crea solo la primera vez)
+      - name: Instalar Capacitor
         run: |
-          set -euo pipefail
-          if [ -f "$KEYSTORE_FILE" ]; then
-            echo "Usando la firma existente: $KEYSTORE_FILE"
-            exit 0
-          fi
-          echo "Creando la firma de la app (solo esta primera vez)..."
-          keytool -genkeypair -keystore "$KEYSTORE_FILE" -alias "$KEY_ALIAS" \
-            -keyalg RSA -keysize 2048 -validity 36500 \
-            -storepass "$KEY_PASS" -keypass "$KEY_PASS" -dname "CN=$APP_NAME"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$KEYSTORE_FILE"
-          git commit -m "Firma de la app (se genera una sola vez)"
-          if ! git push; then
-            git pull --rebase
-            git push
-          fi
-          echo "Firma guardada en el repositorio: las proximas versiones se instalan encima sin desinstalar."
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "@capacitor/core@${CAP_VERSION}" "@capacitor/cli@${CAP_VERSION}" "@capacitor/android@${CAP_VERSION}"
+          npx cap telemetry off || true
 
-      - name: Crear proyecto Capacitor con tu HTML
+      - name: Crear el proyecto Android
         run: |
-          set -euo pipefail
-          rm -rf "$WORK"
-          mkdir -p "$WORK/www"
-          cd "$WORK"
-
-          # Puente nativo (JavaScript): guarda las descargas en el telefono y emula la pantalla completa
-          cat > www/zamiko-native.js <<'ZAMIKO_JS'
-          /* Zamiko Draw · puente Android. Lo inyecta el workflow en la copia del HTML que va al APK;
-             el HTML original no se modifica. En un navegador normal no hace nada. */
-          (function () {
-            'use strict';
-            var C = window.Capacitor, native = false;
-            try {
-              native = !!(C && typeof C.nativePromise === 'function' &&
-                (typeof C.isNativePlatform === 'function' ? C.isNativePlatform() : true));
-            } catch (e) {}
-            if (!native) return;
-            window.__ZAMIKO_NATIVE__ = true;
-
-            function call(method, opts) { return C.nativePromise('ZamikoNative', method, opts || {}); }
-
-            /* ── avisos ── */
-            function say(msg) {
-              try { if (typeof window.zkToast === 'function') { window.zkToast(msg, 2800); return; } } catch (e) {}
-              try { if (typeof window.toast === 'function') { window.toast(msg); return; } } catch (e) {}
-              try {
-                var el = document.getElementById('zk-native-toast');
-                if (!el) {
-                  el = document.createElement('div');
-                  el.id = 'zk-native-toast';
-                  el.style.cssText = 'position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:88vw;padding:10px 16px;border-radius:14px;background:#000d;color:#fff;font:600 14px system-ui,sans-serif;z-index:2147483647;pointer-events:none;text-align:center';
-                  document.body.appendChild(el);
-                }
-                el.textContent = msg; el.style.display = 'block';
-                clearTimeout(el._t); el._t = setTimeout(function () { el.style.display = 'none'; }, 2800);
-              } catch (e) {}
-            }
-
-            /* ── guardado de archivos (imagen, GIF, video, ZIP, ORA, JSON…) ── */
-            var MIME = {
-              png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp',
-              mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
-              mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac',
-              zip: 'application/zip', json: 'application/json', txt: 'text/plain'
-            };
-            function mimeOf(blob, name) {
-              var t = String((blob && blob.type) || '').split(';')[0].trim().toLowerCase();
-              if (t && t !== 'application/octet-stream') return t;
-              var m = /\.([a-z0-9]+)$/i.exec(name || '');
-              return (m && MIME[m[1].toLowerCase()]) || '';
-            }
-            function b64(blob) {
-              return new Promise(function (ok, no) {
-                var r = new FileReader();
-                r.onload = function () { var s = String(r.result); ok(s.slice(s.indexOf(',') + 1)); };
-                r.onerror = function () { no(r.error || new Error('lectura fallida')); };
-                r.readAsDataURL(blob);
-              });
-            }
-            var CHUNK = 786432; /* 768 KiB: múltiplo de 3, así cada trozo es base64 sin relleno */
-            async function saveBlob(blob, name) {
-              var s = await call('saveBegin', { name: name, mime: mimeOf(blob, name) });
-              try {
-                for (var off = 0; off < blob.size; off += CHUNK) {
-                  await call('saveChunk', { id: s.id, data: await b64(blob.slice(off, off + CHUNK)) });
-                }
-              } catch (e) {
-                try { await call('saveEnd', { id: s.id, cancel: true }); } catch (_) {}
-                throw e;
-              }
-              return call('saveEnd', { id: s.id });
-            }
-            window.__zamikoSaveBlob = saveBlob;
-
-            function saveable(a) {
-              try { return !!a && a.tagName === 'A' && a.hasAttribute('download') && /^(blob:|data:)/i.test(a.href || ''); }
-              catch (e) { return false; }
-            }
-            function handle(a) {
-              var name = a.getAttribute('download') || 'zamiko';
-              fetch(a.href).then(function (r) { return r.blob(); })
-                .then(function (b) { return saveBlob(b, name); })
-                .then(function (r) { say('Guardado en ' + ((r && r.folder) || 'el dispositivo')); })
-                .catch(function (e) { say('No se pudo guardar: ' + ((e && e.message) || e)); });
-            }
-            var origClick = HTMLAnchorElement.prototype.click;
-            HTMLAnchorElement.prototype.click = function () {
-              if (saveable(this)) { handle(this); return; }
-              return origClick.apply(this, arguments);
-            };
-            document.addEventListener('click', function (e) {
-              var t = e.target, a = t && t.closest ? t.closest('a[download]') : null;
-              if (saveable(a)) { e.preventDefault(); e.stopPropagation(); handle(a); }
-            }, true);
-
-            /* ── pantalla completa: la API del navegador no funciona en el WebView, se emula con el modo inmersivo nativo ── */
-            try {
-              var fsEl = null;
-              var fire = function () {
-                ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (n) {
-                  try { document.dispatchEvent(new Event(n)); } catch (e) {}
-                });
-              };
-              var setFs = function (el, on) {
-                fsEl = on ? (el || document.documentElement) : null;
-                call('setFullscreen', { enabled: !!on }).catch(function () {});
-                fire();
-              };
-              var req = function () { setFs(this, true); return Promise.resolve(); };
-              var out = function () { setFs(null, false); return Promise.resolve(); };
-              Element.prototype.requestFullscreen = req;
-              Element.prototype.webkitRequestFullscreen = req;
-              Document.prototype.exitFullscreen = out;
-              Document.prototype.webkitExitFullscreen = out;
-              var getter = function (o, n, g) { try { Object.defineProperty(o, n, { configurable: true, get: g }); } catch (e) {} };
-              getter(Document.prototype, 'fullscreenElement', function () { return fsEl; });
-              getter(Document.prototype, 'webkitFullscreenElement', function () { return fsEl; });
-              getter(Document.prototype, 'fullscreenEnabled', function () { return true; });
-              getter(Document.prototype, 'webkitFullscreenEnabled', function () { return true; });
-            } catch (e) {}
-          })();
-          ZAMIKO_JS
-
-          # Copia del HTML con el puente inyectado (el original no se toca)
-          BG_COLOR="$(python3 - <<'PY'
-          import os, re, pathlib
-          src = pathlib.Path(os.environ["GITHUB_WORKSPACE"], os.environ["HTML_SRC"])
-          html = src.read_text(encoding="utf-8", errors="surrogateescape")
-          tag = '<script src="zamiko-native.js"></script>'
-          m = re.search(r"<meta[^>]*charset[^>]*>", html, re.I) or re.search(r"<head[^>]*>", html, re.I)
-          html = (html[:m.end()] + tag + html[m.end():]) if m else (tag + html)
-          pathlib.Path("www/index.html").write_text(html, encoding="utf-8", errors="surrogateescape")
-          t = (re.search(r"<meta[^>]*name=[\"']theme-color[\"'][^>]*content=[\"'](#[0-9a-fA-F]{6})[\"']", html, re.I)
-               or re.search(r"<meta[^>]*content=[\"'](#[0-9a-fA-F]{6})[\"'][^>]*name=[\"']theme-color[\"']", html, re.I))
-          print(t.group(1) if t else "#ffffff")
-          PY
-          )"
-          echo "BG_COLOR=$BG_COLOR" >> "$GITHUB_ENV"
-
-          # Capacitor
-          npm init -y > /dev/null
-          npm install --no-audit --no-fund \
-            "@capacitor/core@${CAPACITOR_MAJOR}" "@capacitor/cli@${CAPACITOR_MAJOR}" "@capacitor/android@${CAPACITOR_MAJOR}"
           cat > capacitor.config.json <<EOF
           {
             "appId": "${APP_ID}",
             "appName": "${APP_NAME}",
-            "webDir": "www",
-            "backgroundColor": "${BG_COLOR}",
-            "server": { "androidScheme": "https" },
-            "android": { "adjustMarginsForEdgeToEdge": "auto" }
+            "webDir": "www"
           }
           EOF
           npx cap add android
-
-      - name: Permisos, plugin nativo y version
-        run: |
-          set -euo pipefail
-          cd "$WORK"
-          PKG_DIR="android/app/src/main/java/$(echo "$APP_ID" | tr . /)"
-          mkdir -p "$PKG_DIR"
-
-          # ---- Plugin nativo: guardar en Galeria/Descargas + pantalla completa ----
-          cat > "$PKG_DIR/ZamikoNativePlugin.java" <<'ZAMIKO_JAVA_PLUGIN'
-          package __APP_ID__;
-
-          import android.Manifest;
-          import android.app.Activity;
-          import android.content.ContentValues;
-          import android.content.Context;
-          import android.media.MediaScannerConnection;
-          import android.net.Uri;
-          import android.os.Build;
-          import android.os.Environment;
-          import android.provider.MediaStore;
-          import android.util.Base64;
-          import android.view.View;
-          import android.view.Window;
-          import android.view.WindowInsets;
-          import android.view.WindowInsetsController;
-
-          import com.getcapacitor.JSObject;
-          import com.getcapacitor.PermissionState;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginCall;
-          import com.getcapacitor.PluginMethod;
-          import com.getcapacitor.annotation.CapacitorPlugin;
-          import com.getcapacitor.annotation.Permission;
-          import com.getcapacitor.annotation.PermissionCallback;
-
-          import java.io.File;
-          import java.io.FileOutputStream;
-          import java.io.IOException;
-          import java.io.OutputStream;
-          import java.util.Locale;
-          import java.util.Map;
-          import java.util.UUID;
-          import java.util.concurrent.ConcurrentHashMap;
-
-          /**
-           * Puente nativo de Zamiko Draw.
-           *  - saveBegin / saveChunk / saveEnd: guardan imagenes, GIF, video y archivos en el telefono
-           *    (Galeria: Pictures/Movies y Descargas) por trozos, sin tocar la memoria con archivos grandes.
-           *  - setFullscreen: modo inmersivo (oculta barras del sistema).
-           */
-          @CapacitorPlugin(
-              name = "ZamikoNative",
-              permissions = {
-                  @Permission(alias = "storage", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE })
-              }
-          )
-          public class ZamikoNativePlugin extends Plugin {
-
-              static final String FOLDER = "Zamiko Draw";
-              static volatile boolean immersive = false;
-
-              private static class Sess {
-                  OutputStream os;
-                  Uri uri;
-                  File file;
-                  String mime = "";
-                  String folder = "";
-              }
-
-              private final Map<String, Sess> sessions = new ConcurrentHashMap<String, Sess>();
-
-              // ---------------------------------------------------------------- guardado
-
-              @PluginMethod
-              public void saveBegin(PluginCall call) {
-                  // Android 9 o menor: hace falta permiso de escritura en el almacenamiento.
-                  // Android 10+: MediaStore guarda en Galeria/Descargas sin pedir ningun permiso.
-                  if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P
-                          && getPermissionState("storage") != PermissionState.GRANTED) {
-                      requestPermissionForAlias("storage", call, "storagePermsCallback");
-                      return;
-                  }
-                  begin(call);
-              }
-
-              @PermissionCallback
-              private void storagePermsCallback(PluginCall call) {
-                  if (getPermissionState("storage") == PermissionState.GRANTED) {
-                      begin(call);
-                  } else {
-                      call.reject("Permiso de almacenamiento denegado", "PERMISSION_DENIED");
-                  }
-              }
-
-              @SuppressWarnings("deprecation")
-              private void begin(PluginCall call) {
-                  try {
-                      String name = cleanName(call.getString("name", "zamiko"));
-                      String mime = call.getString("mime", "");
-                      if (mime == null) mime = "";
-                      String kind = kindOf(mime);
-                      Sess s = new Sess();
-                      s.mime = mime;
-                      Context ctx = getContext();
-
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                          Uri collection;
-                          String base;
-                          if ("image".equals(kind)) {
-                              collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-                              base = Environment.DIRECTORY_PICTURES;
-                          } else if ("video".equals(kind)) {
-                              collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
-                              base = Environment.DIRECTORY_MOVIES;
-                          } else if ("audio".equals(kind)) {
-                              collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
-                              base = Environment.DIRECTORY_MUSIC;
-                          } else {
-                              collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-                              base = Environment.DIRECTORY_DOWNLOADS;
-                          }
-                          ContentValues v = new ContentValues();
-                          v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-                          // En archivos "genericos" no se envia el MIME: asi Android no le agrega otra extension (.bin, .zip...)
-                          if (!"file".equals(kind) && mime.length() > 0) {
-                              v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-                          }
-                          v.put(MediaStore.MediaColumns.RELATIVE_PATH, base + "/" + FOLDER);
-                          v.put(MediaStore.MediaColumns.IS_PENDING, 1);
-                          Uri uri = ctx.getContentResolver().insert(collection, v);
-                          if (uri == null) throw new IOException("MediaStore no creo el archivo");
-                          OutputStream os = ctx.getContentResolver().openOutputStream(uri);
-                          if (os == null) throw new IOException("No se pudo abrir el archivo");
-                          s.uri = uri;
-                          s.os = os;
-                          s.folder = base + "/" + FOLDER;
-                      } else {
-                          String base = legacyDir(kind);
-                          File dir = new File(Environment.getExternalStoragePublicDirectory(base), FOLDER);
-                          if (!dir.exists() && !dir.mkdirs()) throw new IOException("No se pudo crear la carpeta " + FOLDER);
-                          File f = uniqueFile(dir, name);
-                          s.file = f;
-                          s.os = new FileOutputStream(f);
-                          s.folder = base + "/" + FOLDER;
-                      }
-
-                      String id = UUID.randomUUID().toString();
-                      sessions.put(id, s);
-                      JSObject r = new JSObject();
-                      r.put("id", id);
-                      call.resolve(r);
-                  } catch (Exception e) {
-                      call.reject("No se pudo crear el archivo: " + e.getMessage(), e);
-                  }
-              }
-
-              @PluginMethod
-              public void saveChunk(PluginCall call) {
-                  String id = call.getString("id");
-                  Sess s = id == null ? null : sessions.get(id);
-                  if (s == null) {
-                      call.reject("Sesion de guardado inexistente");
-                      return;
-                  }
-                  try {
-                      String data = call.getString("data", "");
-                      if (data != null && data.length() > 0) {
-                          s.os.write(Base64.decode(data, Base64.DEFAULT));
-                      }
-                      call.resolve();
-                  } catch (Exception e) {
-                      discard(id);
-                      call.reject("Error al escribir el archivo: " + e.getMessage(), e);
-                  }
-              }
-
-              @PluginMethod
-              public void saveEnd(PluginCall call) {
-                  String id = call.getString("id");
-                  boolean cancel = Boolean.TRUE.equals(call.getBoolean("cancel", false));
-                  if (cancel) {
-                      discard(id);
-                      call.resolve();
-                      return;
-                  }
-                  Sess s = id == null ? null : sessions.remove(id);
-                  if (s == null) {
-                      call.reject("Sesion de guardado inexistente");
-                      return;
-                  }
-                  try {
-                      s.os.flush();
-                      s.os.close();
-                      if (s.uri != null) {
-                          ContentValues v = new ContentValues();
-                          v.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                          getContext().getContentResolver().update(s.uri, v, null, null);
-                      } else if (s.file != null) {
-                          MediaScannerConnection.scanFile(getContext(),
-                                  new String[] { s.file.getAbsolutePath() },
-                                  new String[] { s.mime.length() > 0 ? s.mime : null },
-                                  null);
-                      }
-                      JSObject r = new JSObject();
-                      r.put("folder", s.folder);
-                      call.resolve(r);
-                  } catch (Exception e) {
-                      call.reject("No se pudo terminar de guardar: " + e.getMessage(), e);
-                  }
-              }
-
-              private void discard(String id) {
-                  Sess s = id == null ? null : sessions.remove(id);
-                  if (s == null) return;
-                  try {
-                      if (s.os != null) s.os.close();
-                  } catch (IOException ignored) {
-                  }
-                  try {
-                      if (s.uri != null) getContext().getContentResolver().delete(s.uri, null, null);
-                      if (s.file != null) s.file.delete();
-                  } catch (Exception ignored) {
-                  }
-              }
-
-              // --------------------------------------------------------- pantalla completa
-
-              @PluginMethod
-              public void setFullscreen(final PluginCall call) {
-                  final boolean on = Boolean.TRUE.equals(call.getBoolean("enabled", true));
-                  immersive = on;
-                  final Activity a = getActivity();
-                  if (a == null) {
-                      call.resolve();
-                      return;
-                  }
-                  a.runOnUiThread(new Runnable() {
-                      @Override
-                      public void run() {
-                          try {
-                              applyImmersive(a, on);
-                          } catch (Exception ignored) {
-                          }
-                          call.resolve();
-                      }
-                  });
-              }
-
-              @SuppressWarnings("deprecation")
-              static void applyImmersive(Activity a, boolean on) {
-                  Window w = a.getWindow();
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                      WindowInsetsController c = w.getInsetsController();
-                      if (c == null) return;
-                      if (on) {
-                          c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                          c.hide(WindowInsets.Type.systemBars());
-                      } else {
-                          c.show(WindowInsets.Type.systemBars());
-                      }
-                  } else {
-                      w.getDecorView().setSystemUiVisibility(on
-                              ? (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                                  | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                                  | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                                  | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                                  | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                                  | View.SYSTEM_UI_FLAG_FULLSCREEN)
-                              : View.SYSTEM_UI_FLAG_VISIBLE);
-                  }
-              }
-
-              // ------------------------------------------------------------------ ayudas
-
-              private static String kindOf(String mime) {
-                  String m = mime == null ? "" : mime.toLowerCase(Locale.ROOT);
-                  if (m.startsWith("image/") && !m.contains("openraster")) return "image";
-                  if (m.startsWith("video/")) return "video";
-                  if (m.startsWith("audio/")) return "audio";
-                  return "file";
-              }
-
-              private static String legacyDir(String kind) {
-                  if ("image".equals(kind)) return Environment.DIRECTORY_PICTURES;
-                  if ("video".equals(kind)) return Environment.DIRECTORY_MOVIES;
-                  if ("audio".equals(kind)) return Environment.DIRECTORY_MUSIC;
-                  return Environment.DIRECTORY_DOWNLOADS;
-              }
-
-              private static String cleanName(String n) {
-                  String s = n == null ? "" : n.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
-                  if (s.length() > 120) s = s.substring(s.length() - 120);
-                  return s.length() == 0 ? "zamiko" : s;
-              }
-
-              private static File uniqueFile(File dir, String name) {
-                  File f = new File(dir, name);
-                  if (!f.exists()) return f;
-                  int dot = name.lastIndexOf('.');
-                  String base = dot > 0 ? name.substring(0, dot) : name;
-                  String ext = dot > 0 ? name.substring(dot) : "";
-                  for (int i = 1; i < 1000; i++) {
-                      f = new File(dir, base + " (" + i + ")" + ext);
-                      if (!f.exists()) return f;
-                  }
-                  return new File(dir, base + "_" + System.currentTimeMillis() + ext);
-              }
-          }
-          ZAMIKO_JAVA_PLUGIN
-
-          # ---- Actividad principal: registra el plugin, boton Atras y notch ----
-          cat > "$PKG_DIR/MainActivity.java" <<'ZAMIKO_JAVA_MAIN'
-          package __APP_ID__;
-
-          import android.os.Build;
-          import android.os.Bundle;
-          import android.view.WindowManager;
-          import android.webkit.WebView;
-
-          import androidx.activity.OnBackPressedCallback;
-
-          import com.getcapacitor.BridgeActivity;
-
-          public class MainActivity extends BridgeActivity {
-
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  registerPlugin(ZamikoNativePlugin.class);
-                  super.onCreate(savedInstanceState);
-
-                  // Dibujar tambien bajo la muesca (notch) cuando se oculta la barra de estado
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                      WindowManager.LayoutParams lp = getWindow().getAttributes();
-                      lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                      getWindow().setAttributes(lp);
-                  }
-
-                  // Boton Atras: navega por el historial del WebView (la app usa popstate para cerrar paneles)
-                  // y, cuando ya no hay historial, deja que Android cierre la app.
-                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-                      @Override
-                      public void handleOnBackPressed() {
-                          WebView wv = getBridge() != null ? getBridge().getWebView() : null;
-                          if (wv != null && wv.canGoBack()) {
-                              wv.goBack();
-                          } else {
-                              setEnabled(false);
-                              getOnBackPressedDispatcher().onBackPressed();
-                              setEnabled(true);
-                          }
-                      }
-                  });
-              }
-
-              @Override
-              public void onWindowFocusChanged(boolean hasFocus) {
-                  super.onWindowFocusChanged(hasFocus);
-                  if (hasFocus && ZamikoNativePlugin.immersive) {
-                      ZamikoNativePlugin.applyImmersive(this, true);
-                  }
-              }
-          }
-          ZAMIKO_JAVA_MAIN
-
-          sed -i "s/__APP_ID__/${APP_ID}/g" "$PKG_DIR/ZamikoNativePlugin.java" "$PKG_DIR/MainActivity.java"
-
-          python3 - <<'PY'
-          import os, re, pathlib
-
-          # 1) Permisos en el AndroidManifest
-          mp = pathlib.Path("android/app/src/main/AndroidManifest.xml")
-          x = mp.read_text(encoding="utf-8")
-          perms = """
-              <!-- Archivos: guardar imagenes, videos, GIF y proyectos en el telefono -->
-              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-              <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-              <!-- Microfono (grabar audio) y vibracion -->
-              <uses-permission android:name="android.permission.RECORD_AUDIO" />
-              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-              <uses-permission android:name="android.permission.VIBRATE" />
-              <uses-feature android:name="android.hardware.microphone" android:required="false" />
-          """
-          if "WRITE_EXTERNAL_STORAGE" not in x:
-              x = x.replace("</manifest>", perms + "</manifest>", 1)
-          if "requestLegacyExternalStorage" not in x:
-              x = x.replace("<application", '<application\n        android:requestLegacyExternalStorage="true"', 1)
-          assert "READ_MEDIA_IMAGES" in x and "requestLegacyExternalStorage" in x, "no se pudo parchear el AndroidManifest"
-          mp.write_text(x, encoding="utf-8")
-
-          # 2) Version de la app + lint (que un aviso de lint no tumbe el build)
-          gp = pathlib.Path("android/app/build.gradle")
-          g = gp.read_text(encoding="utf-8")
-          g, n1 = re.subn(r"versionCode\s+\d+", "versionCode " + os.environ["VER_CODE"], g, count=1)
-          g, n2 = re.subn(r'versionName\s+"[^"]*"', 'versionName "' + os.environ["VER_NAME"] + '"', g, count=1)
-          assert n1 == 1 and n2 == 1, "no encontre versionCode/versionName en app/build.gradle"
-          if "checkReleaseBuilds" not in g:
-              g = g.replace("android {", "android {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }", 1)
-          gp.write_text(g, encoding="utf-8")
-
-          # 3) Memoria para Gradle
-          pp = pathlib.Path("android/gradle.properties")
-          p = pp.read_text(encoding="utf-8")
-          p = re.sub(r"(?m)^org\.gradle\.jvmargs=.*$", "org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8", p)
-          pp.write_text(p, encoding="utf-8")
-
-          # 4) Fondo de la pantalla de carga (Android 12+) con el color de la app
-          sp = pathlib.Path("android/app/src/main/res/values/styles.xml")
-          s = sp.read_text(encoding="utf-8")
-          marker = '<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">'
-          if marker in s and "windowSplashScreenBackground" not in s:
-              s = s.replace(marker, marker + '\n        <item name="windowSplashScreenBackground">' + os.environ.get("BG_COLOR", "#ffffff") + "</item>", 1)
-          sp.write_text(s, encoding="utf-8")
-          print("Parches aplicados: permisos, version", os.environ["VER_NAME"], "(codigo", os.environ["VER_CODE"] + ")")
-          PY
-
-      - name: Icono y pantalla de carga
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          python3 -m pip install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow
-          python3 - <<'PY'
-          import os, pathlib
-          from PIL import Image, ImageDraw, ImageFilter
-
-          res = pathlib.Path(os.environ["WORK"], "android/app/src/main/res")
-          h = os.environ.get("BG_COLOR", "#ffffff").lstrip("#")
-          bg = tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
-          ip = pathlib.Path(os.environ["GITHUB_WORKSPACE"], "icon.png")
-          icon = None
-          if ip.exists():
-              icon = Image.open(ip).convert("RGBA")
-              side = min(icon.size)
-              l, t = (icon.width - side) // 2, (icon.height - side) // 2
-              icon = icon.crop((l, t, l + side, t + side))
-          else:
-              print("::notice::No hay icon.png en la raiz del repo: se deja el icono por defecto")
-
-          # Pantalla de carga: color de la app (+ icono centrado). Quita el logo de Capacitor.
-          for f in res.glob("drawable*/splash.png"):
-              with Image.open(f) as im:
-                  w, hh = im.size
-              img = Image.new("RGB", (w, hh), bg)
-              if icon is not None:
-                  s = int(min(w, hh) * 0.30)
-                  ic = icon.resize((s, s), Image.LANCZOS)
-                  img.paste(ic, ((w - s) // 2, (hh - s) // 2), ic)
-              img.save(f)
-
-          if icon is not None:
-              # Icono clasico (cuadrado y redondo)
-              for d, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
-                  folder = res / ("mipmap-" + d)
-                  if not folder.is_dir():
-                      continue
-                  sq = icon.resize((px, px), Image.LANCZOS)
-                  sq.save(folder / "ic_launcher.png")
-                  mask = Image.new("L", (px * 4, px * 4), 0)
-                  ImageDraw.Draw(mask).ellipse((0, 0, px * 4 - 1, px * 4 - 1), fill=255)
-                  mask = mask.resize((px, px), Image.LANCZOS)
-                  rd = Image.new("RGBA", (px, px), (0, 0, 0, 0))
-                  rd.paste(sq, (0, 0), mask)
-                  rd.save(folder / "ic_launcher_round.png")
-              # Icono adaptable (Android 8+): icono al 60 % sobre un fondo borroso del mismo icono
-              flat = Image.new("RGBA", icon.size, (255, 255, 255, 255))
-              flat.alpha_composite(icon)
-              for d, px in {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}.items():
-                  folder = res / ("mipmap-" + d)
-                  if not folder.is_dir():
-                      continue
-                  inner = int(px * 0.60)
-                  layer = Image.new("RGBA", (px, px), (0, 0, 0, 0))
-                  ic = icon.resize((inner, inner), Image.LANCZOS)
-                  layer.paste(ic, ((px - inner) // 2, (px - inner) // 2), ic)
-                  layer.save(folder / "ic_launcher_foreground.png")
-                  flat.resize((px, px), Image.LANCZOS).filter(ImageFilter.GaussianBlur(px * 0.08)).convert("RGB").save(folder / "ic_launcher_background.png")
-              xml = ('<?xml version="1.0" encoding="utf-8"?>\n'
-                     '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-                     '    <background android:drawable="@mipmap/ic_launcher_background"/>\n'
-                     '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
-                     '</adaptive-icon>\n')
-              for n in ("ic_launcher.xml", "ic_launcher_round.xml"):
-                  (res / "mipmap-anydpi-v26" / n).write_text(xml, encoding="utf-8")
-              print("Icono generado desde icon.png")
-          PY
-
-      - name: Sincronizar Capacitor
-        run: |
-          set -euo pipefail
-          cd "$WORK"
           npx cap sync android
 
-      - name: Aceptar licencias del SDK
+      - name: Permisos de archivos y medios (guardar imágenes, vídeos, GIF y proyectos)
         run: |
-          yes | "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          python3 - android/app/src/main/AndroidManifest.xml <<'PY'
+          import sys
+          p = sys.argv[1]
+          s = open(p, encoding='utf-8').read()
+          perms = [
+              ('android.permission.READ_MEDIA_IMAGES', ''),
+              ('android.permission.READ_MEDIA_VIDEO', ''),
+              ('android.permission.READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="32"'),
+              ('android.permission.WRITE_EXTERNAL_STORAGE', ' android:maxSdkVersion="28"'),
+          ]
+          add = ''.join('    <uses-permission android:name="%s"%s />\n' % (n, e) for n, e in perms if n not in s)
+          if add:
+              s = s.replace('    <application', add + '    <application', 1) if '    <application' in s else s.replace('<application', add + '<application', 1)
+          if 'requestLegacyExternalStorage' not in s:
+              s = s.replace('<application', '<application android:requestLegacyExternalStorage="true"', 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          PY
 
-      - name: Compilar con Gradle
+      # ▼▼▼ PASO ÍCONO (reutilizable): solo necesita android/app/src/main/res y el archivo $ICON_SRC ▼▼▼
+      - name: Generar los íconos de Android desde ${{ env.ICON_SRC }}
         run: |
           set -euo pipefail
-          cd "$WORK/android"
-          chmod +x gradlew
-          ./gradlew --no-daemon --console=plain assembleRelease
-
-      - name: Alinear y firmar el APK
-        run: |
-          set -euo pipefail
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          BT="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
-          IN="$(find "$WORK/android/app/build/outputs/apk/release" -name '*.apk' | head -n1)"
-          if [ -z "$BT" ] || [ -z "$IN" ]; then
-            echo "::error::No encuentro el APK generado por Gradle o las build-tools del SDK"
-            exit 1
+          RES=android/app/src/main/res
+          if [ ! -f "$ICON_SRC" ]; then echo "::warning::Sin $ICON_SRC: se deja el ícono por defecto"; exit 0; fi
+          if ! command -v convert >/dev/null 2>&1 && ! command -v magick >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
           fi
-          OUT_DIR="$RUNNER_TEMP/out"
-          mkdir -p "$OUT_DIR"
-          "$BT/zipalign" -p -f 4 "$IN" "$WORK/alineado.apk"
-          "$BT/apksigner" sign \
-            --ks "$GITHUB_WORKSPACE/$KEYSTORE_FILE" --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass "pass:$KEY_PASS" --key-pass "pass:$KEY_PASS" \
-            --out "$OUT_DIR/$APK_FILE" "$WORK/alineado.apk"
-          "$BT/apksigner" verify --print-certs "$OUT_DIR/$APK_FILE" | head -n 3
-          ls -lh "$OUT_DIR/$APK_FILE"
+          IM=$(command -v magick || command -v convert)
+          T=$(mktemp -d)
 
-      - name: Subir APK a Artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          path: ${{ runner.temp }}/out/${{ env.APK_FILE }}
-          archive: false
-          if-no-files-found: error
+          # 1) Imagen base cuadrada de 1024 px (si no es cuadrada se centra SIN recortar)
+          "$IM" "${ICON_SRC}[0]" -background none -alpha on -gravity center -resize 1024x1024 -extent 1024x1024 "$T/base.png"
 
-      - name: Publicar en Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          TAG="v${VER_NAME}"
-          FILE="$RUNNER_TEMP/out/$APK_FILE"
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" "$FILE" --clobber
+          # 2) Color de fondo
+          if [ "$ICON_BG" = "auto" ]; then
+            PX=$("$IM" "$T/base.png" -format '%[fx:int(255*p{3,3}.r+.5)],%[fx:int(255*p{3,3}.g+.5)],%[fx:int(255*p{3,3}.b+.5)],%[fx:p{3,3}.a]' info:)
+            IFS=, read -r R G B A <<<"$PX"
+            if awk -v a="$A" 'BEGIN{exit !(a>0.99)}'; then BG=$(printf '#%02X%02X%02X' "$R" "$G" "$B"); else BG='#1C252E'; fi
           else
-            gh release create "$TAG" "$FILE" --title "$APP_NAME $TAG" \
-              --notes "Compilacion automatica - commit ${GITHUB_SHA::7}" --target "$GITHUB_SHA"
+            BG="$ICON_BG"
           fi
-          {
-            echo "### $APP_NAME $TAG"
-            echo "APK: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
-          } >> "$GITHUB_STEP_SUMMARY"
+          case "$BG" in '#'[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;; *) echo "::error::ICON_BG debe ser auto o #RRGGBB (ahora: $BG)"; exit 1;; esac
+          BG=$(echo "$BG" | tr 'a-f' 'A-F')
+
+          # 3) Íconos por densidad: normal/redondo (antes de Android 8) y primer plano del adaptativo
+          legacy() { # $1=px  $2=square|round  $3=archivo
+            local S=$1 m
+            if [ "$2" = round ]; then m="circle $((S/2)),$((S/2)) $((S/2)),0"; else m="roundrectangle 0,0 $((S-1)),$((S-1)) $((S*18/100)),$((S*18/100))"; fi
+            "$IM" "$T/base.png" -background "$BG" -alpha remove -alpha off -resize "${S}x${S}" \
+              \( -size "${S}x${S}" xc:none -fill white -draw "$m" \) -alpha set -compose DstIn -composite \
+              -strip +set date:create +set date:modify "$3"
+          }
+          foreground() { # $1=px del lienzo adaptativo (108 dp)  $2=archivo · el dibujo ocupa la zona segura (66/108)
+            local S=$1 C=$(($1*66/108))
+            "$IM" "$T/base.png" -resize "${C}x${C}" -background none -gravity center -extent "${S}x${S}" \
+              -strip +set date:create +set date:modify "$2"
+          }
+          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read -r name L F <<<"$d"
+            mkdir -p "$RES/mipmap-$name"
+            legacy "$L" square "$RES/mipmap-$name/ic_launcher.png"
+            legacy "$L" round  "$RES/mipmap-$name/ic_launcher_round.png"
+            foreground "$F"    "$RES/mipmap-$name/ic_launcher_foreground.png"
+          done
+
+          # 4) Definición del ícono adaptativo (Android 8+) y su color de fondo
+          mkdir -p "$RES/mipmap-anydpi-v26" "$RES/values"
+          for f in ic_launcher ic_launcher_round; do
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' \
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">' \
+              '    <background android:drawable="@color/ic_launcher_background"/>' \
+              '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>' \
+              '</adaptive-icon>' > "$RES/mipmap-anydpi-v26/$f.xml"
+          done
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' \
+            "    <color name=\"ic_launcher_background\">$BG</color>" '</resources>' > "$RES/values/ic_launcher_background.xml"
+
+          # 5) Comprobación: si falta algo o el tamaño no es el esperado, la compilación se detiene
+          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read -r name L F <<<"$d"
+            for chk in "ic_launcher.png:$L" "ic_launcher_round.png:$L" "ic_launcher_foreground.png:$F"; do
+              f="$RES/mipmap-$name/${chk%%:*}"; w=${chk##*:}
+              [ "$("$IM" "$f" -format '%wx%h' info:)" = "${w}x${w}" ] || { echo "::error::Ícono incorrecto: $f"; exit 1; }
+            done
+          done
+          echo "Íconos generados desde $ICON_SRC (fondo $BG)"
+      # ▲▲▲ FIN DEL PASO ÍCONO ▲▲▲
+
+      - name: Aceptar licencias del SDK de Android
+        run: |
+          SDKM="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKM" ]; then yes | "$SDKM" --licenses >/dev/null 2>&1 || true; fi
+
+      - name: Compilar la APK (debug, instalable)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      # Firma OPCIONAL con tu propia clave: así cada APK nueva se instala ENCIMA de la anterior
+      # (sin desinstalar y sin perder proyectos). Crea estos 4 secretos en Settings → Secrets → Actions:
+      #   ANDROID_KEYSTORE_BASE64 · ANDROID_KEYSTORE_PASSWORD · ANDROID_KEY_ALIAS · ANDROID_KEY_PASSWORD
+      - name: Firmar la APK con tu clave (solo si existen los secretos)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          if [ -z "$KS_B64" ]; then echo "Sin secretos de firma: se entrega la APK debug sin firma propia"; exit 0; fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/zamiko.jks"
+          BT=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/zamiko.jks" --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KEY_PASS" "$APK"
+          "$BT/apksigner" verify "$APK"
+          rm -f "$RUNNER_TEMP/zamiko.jks"
+
+      - name: Subir la APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zamiko-Draw-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
