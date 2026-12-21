@@ -1,213 +1,898 @@
-# ═════════════════════════════════════════════════════════════════════════════
-# ZAMIKO DRAW · APK de Android compilada desde index.html (el MISMO que publica GitHub Pages)
-#
-# ÍCONO DE LA APP  →  el ÚNICO archivo que cambias es:  icon/icon.png
-#   • PNG cuadrado de 1024 × 1024 px (mínimo recomendado 512 × 512).
-#   • Súbelo al repositorio con ESE nombre y en ESA carpeta (reemplaza el anterior).
-#   • Al hacer commit, este workflow se ejecuta solo, regenera TODOS los íconos de
-#     Android (normales, redondos y adaptativos) y deja la APK nueva en «Artifacts».
-#   • No hace falta tocar ningún otro archivo ni carpeta de Android: la carpeta
-#     android/ se crea limpia en cada compilación (reproducible).
-#
-# SI YA TIENES un build.yml que funciona y prefieres NO reemplazarlo: copia solo el
-# paso «Generar los íconos de Android…» (marcado con ▼▼▼ / ▲▲▲) justo ANTES del paso
-# que ejecuta ./gradlew, y añade 'icon/**' a on.push.paths si tu archivo usa filtros.
-# ═════════════════════════════════════════════════════════════════════════════
-name: Build Android APK
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ededed">
+<script>/* Claro por defecto: pinta las superficies claras antes del primer fotograma (applyTheme las reemplaza al arrancar) */try{var _q=JSON.parse(localStorage.fcS2||"{}"),_m=_q.md==null?1:_q.md|0;if(_m===1||(_m===0&&matchMedia("(prefers-color-scheme: light)").matches&&!(_q.bgs>0))){var _s=document.documentElement.style;if(!(_q.bgs>0)){_s.setProperty("--bg","#ededed");_s.setProperty("--pn","#fff");_s.setProperty("--p2","#f4f4f4");_s.setProperty("--tx","#1a1a1a");_s.setProperty("--mu","#6b6b6b");_s.setProperty("--bd","#dcdcdc");_s.colorScheme="light"}}}catch(_e){}</script>
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<!-- ÍCONO: una sola fuente, icon/icon.png (1024×1024) del repositorio; la web y la APK lo toman de ahí (ver .github/workflows/build.yml) -->
+<link rel="icon" type="image/png" href="icon/icon.png"><link rel="apple-touch-icon" href="icon/icon.png">
+<title>Zamiko Draw</title>
+<!-- ÍNDICE GENERAL · ZAMIKO DRAW (100% local · acento #3EE627)
+ JERARQUÍA: SECCIÓN → GRUPO → SUBGRUPO. Cada bloque del código lleva su encabezado con la etiqueta [SECCIÓN n] [GRUPO n.m] [SUBGRUPO n.m.k]; busca la etiqueta para saltar al bloque.
+ LEYENDA: H = HTML · C = CSS · J = JavaScript · L = número de línea de este archivo.
+ NOTA: el orden físico del código se conserva a propósito (la cascada CSS y el orden de carga de JS dependen de él); la clasificación va en los encabezados.
+ MANTENIMIENTO: toda función, estilo o elemento nuevo va bajo su Subgrupo (o crea uno) y se refleja en este índice.
 
-on:
-  push:
-    branches: [main, master]
-    paths:
-      - 'index.html'
-      - 'icon/**'
-      - '.github/workflows/build.yml'
-  workflow_dispatch:
+══ SECCIÓN 0 · SOPORTE TRANSVERSAL · base visual, hojas modales, sprites y utilidades globales
+   ── GRUPO 0.1 · Tokens, reset y primitivas (barra, botón, input, cuadros)
+        0.1.1  C L0211  Tokens, reset, barra, botones, inputs y cuadros de animación
+   ── GRUPO 0.2 · Overlay y hojas modales · tarjetas, filas, interruptores, chips
+        0.2.1  C L0237  Overlay, hojas, filas, muestras y capas base
+        0.2.2  C L0273  Encabezados, chips, segmentados y botón primario
+        0.2.3  C L0308  Tarjetas, pistas, filas con deslizador e interruptor
+        0.2.4  H L0992  Contenedor de hojas modales (#ov)
+   ── GRUPO 0.3 · Sprites de iconos SVG
+        0.3.1  H L0815  Sprites SVG: iconos de categorías (esta línea) y de herramientas
+   ── GRUPO 0.4 · Estructura principal de la app
+        0.4.1  H L0893  Barra superior: inicio, nombre, estado, deshacer, rehacer, exportar y ajustes
+   ── GRUPO 0.5 · Utilidades visuales globales
+        0.5.1  C L0418  Transiciones y movimiento reducido
+        0.5.2  J L4266  Relleno visual de deslizadores (2.º script) · 1 enlaces o bloques de eventos
+   ── GRUPO 0.6 · Tinta adaptativa (iconos SVG y muestras de color)
+        0.6.1  J      Iconos SVG y muestras que se adaptan a lo que tienen detrás (también sobre el lienzo) · contiene: zkInk (run), backdrop, sampleCanvas, pick, swatches
+        0.6.2  C      Estilo de la tinta adaptativa y anillos de muestras (--ink, --swr, --bpb)
+   ── GRUPO 0.7 · Barras retráctiles estilo Ibis Paint
+        0.7.1  C      Tiradores, estados plegados y barras pegadas al borde
+        0.7.2  J      Tiradores superior e inferior, deshacer/rehacer mini y herramientas de vista plegables · contiene: zkLook, zkTabs
+        0.7.3  C      Fila flotante del lienzo (#sov) sin franja de cristal: cada grupo flota solo bajo el tirador
+   ── GRUPO 0.8 · Correcciones del modo claro
+        0.8.1  C      Creador de pinceles, diálogos, avisos y raíl de categorías en modo claro
+   ── GRUPO 0.9 · Color de los botones
+        0.9.1  C      Botones rellenos (seleccionado, primario, aceptar) en #4D4B4B; siguen el acento si se elige uno propio
 
-permissions:
-  contents: read
+══ SECCIÓN 1 · NÚCLEO · tema, estado, render, historial y arranque
+   ── GRUPO 1.1 · Tema, acento, piel visual y Cristal
+        1.1.1  C L0338  Selector de temas
+        1.1.2  C L0520  Piel visual: acabado de barras, chips, hojas, deslizadores e interruptores
+        1.1.3  C L0761  Pulido de temas y tema Cristal
+        1.1.4  J L1155  Modo, temas y acento · contiene: MODE, PX, PXS, RG, rgQ, ACV, ACC, hexRgb +6
+   ── GRUPO 1.2 · Estado global, composición y render
+        1.2.1  J L1177  Estado global y ajustes guardados · contiene: W, H, $, cv, cx, tc, tcx, BL +32 · 7 enlaces o bloques de eventos
+        1.2.2  J L1192  Composición, papel cebolla, render y miniaturas · contiene: comp, onion, render, rq, thumb, build, pos
+   ── GRUPO 1.3 · Historial deshacer y rehacer
+        1.3.1  J L1223  Historial: píxeles, selección y herramienta · contiene: selPrev, lastSnap, hpre, HXL, hxo, selCap, hpush, hpop +3
+        1.3.2  J L4085  Deshacer y rehacer · 2 enlaces o bloques de eventos
+   ── GRUPO 1.4 · Arranque
+        1.4.1  J L4259  Arranque: proyecto inicial, base de datos y tema · 7 enlaces o bloques de eventos
+        1.4.2  J      Navegación del sistema: botón Atrás como navegación interna · contiene: back, push, popstate
+        1.4.3  C+J    Pantalla completa: botón en el inicio (#fsb) y automática si la app está instalada
 
-env:
-  APP_NAME: "Zamiko Draw"
-  # ⚠ Usa el MISMO id que tu APK ya instalada. Si lo cambias, Android la ve como OTRA app
-  #   (no se actualiza encima y los proyectos guardados en la anterior no aparecen).
-  APP_ID: "com.zamiko.draw"
-  ICON_SRC: "icon/icon.png"
-  # Color de fondo de los íconos adaptativos: "auto" = el color del borde de tu imagen
-  # (si el borde es transparente usa #1C252E) · o fija uno, p. ej. "#1C252E".
-  ICON_BG: "auto"
-  CAP_VERSION: "6"
+══ SECCIÓN 2 · PINCELES Y MOTOR DE TRAZO
+   ── GRUPO 2.1 · Motor de trazo
+        2.1.1  J L1263  Motor de trazo: base y persistencia · contiene: sb, sbx, lvc, lvx, b0, b0x, pb, ovr +9
+        2.1.2  J L1570  Trazo: estampa, avance y vista en vivo · contiene: stamp, mkcfgO, mkcfg, add, walk, live
+   ── GRUPO 2.2 · Pinceles de estampa (motor aq)
+        2.2.1  J L1272  Estampas: 12 puntas procedurales y motor aq · contiene: aqc, aqx, aqt, aqtx, aqk, aqkx, aqg, aqz +32
+        2.2.4  J      Pinceles digitales de rejilla (sh 20–23): Pixel art, Pixel redondo, Tramado y Glitch · contiene: aqB4, aqPx
+   ── GRUPO 2.3 · Difuminar, borroso y trazo de muestra
+        2.3.1  J L1381  Difuminar, borroso y trazo de muestra · contiene: xpInit, xpAdd, brStroke
+   ── GRUPO 2.4 · Biblioteca de pinceles
+        2.4.1  J L1405  Biblioteca: parámetros base y 24 pinceles de estampa · contiene: BD, BR, SHN, BCT, BCK, bgNz, bgQ, bgC +6 · 2 enlaces o bloques de eventos
+   ── GRUPO 2.5 · Presets y galería de pinceles
+        2.5.1  C L0301  Hoja de pinceles: cabecera, rejilla y miniaturas
+        2.5.2  C L0382  Galería y presets de pinceles: chips, buscador, pestañas y tarjetas
+        2.5.3  H L1037  Hoja Pinceles (#sh-b)
+        2.5.4  J L1477  Presets de pincel · contiene: PZS, bgT, pzQ, pzF, pzS, pzN, pzSave, pzDiff +9 · 1 enlaces o bloques de eventos
+        2.5.5  J L1527  Galería de pinceles: filtro en sitio y chips · contiene: brGrid, shChips
+        2.5.6  C+J      Galería de pinceles v2: barra vertical de categorías, grupos, orden y +25 pinceles (ver 2.4.1 y 2.5.5) · v3: ícono de plumilla en Tinta, categorías Vector/Marcadores/Pastel/Pelo/Digital/Puntillismo/Plantas/Estampillas/Especial y +9 pinceles (BGX, BCX)
+   ── GRUPO 2.6 · Pinceles propios (UB)
+        2.6.1  C L0664  Creador de pincel propio (#cpo y clases ub)
+        2.6.2  C L0789  Mis pinceles fijo y pestañas del creador
+        2.6.3  C L0805  Diálogos propios (#ubq)
+        2.6.4  J L2334  Pinceles propios: almacenamiento, imagen y recolor · contiene: UBR, ubO, UB, UBM, UBC, UBN, UBS, UBQ +15 · 2 enlaces o bloques de eventos
+        2.6.5  J L2446  Opciones por pincel propio: pestañas · contiene: UBD, ubSim, ubPanel, ubTip, ubRedraw, _ubDraw, _ubOpen, ubEdit · 2 enlaces o bloques de eventos
+        2.6.6  J L2490  Mis pinceles: eliminar, exportar e importar · contiene: UBL, UBK, ubCl, UBW, ubBad, ubDl, ubKill, ubAsk +5 · 3 enlaces o bloques de eventos
 
-jobs:
-  apk:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Descargar el repositorio
-        uses: actions/checkout@v4
+══ SECCIÓN 3 · ENTRADA Y VISTA · punteros, zoom, simetría, cuadrícula y atajos
+   ── GRUPO 3.1 · Punteros y anti toques del lienzo
+        3.1.1  J L1597  Anti toques y pointerdown del lienzo · contiene: gate, IG, penT, dt0, rw, lt, lx, ly +5 · 1 enlaces o bloques de eventos
+        3.1.2  J L1630  Movimiento, velocidad y fin de trazo · contiene: nws, spd, step, later, end, up · 3 enlaces o bloques de eventos
+   ── GRUPO 3.2 · Simetría y reglas guía
+        3.2.1  C L0586  Panel de simetría y reglas (#gp)
+        3.2.2  H L1143  Panel de simetría y reglas (#gp)
+        3.2.3  J L1690  Simetría (1–10 ejes) y reglas guía · contiene: RT, tw, syc, rlc, GPB, syT, dsb0, rpts +8 · 8 enlaces o bloques de eventos
+   ── GRUPO 3.3 · Vista: zoom, encuadre y pellizco
+        3.3.1  C L0322  Superposición del lienzo: acceso rápido, zoom, confirmación, aviso, engranaje y aro de tamaño
+        3.3.2  H L0904  Área de dibujo (#stg): lienzo, superposición #sov, acceso rápido y zoom
+        3.3.3  J L1970  Vista, zoom máximo, pellizco y gestos · contiene: PT, V, gs, pan, sd, pend, pdrag, tg +11 · 4 enlaces o bloques de eventos
+        3.3.4  J L2005  Aro de referencia de tamaño (pincel y borrador) · contiene: szr, szT, szP, szrD, szrHide, szrAt · 8 enlaces o bloques de eventos
+   ── GRUPO 3.4 · Cuadrícula y guías
+        3.4.1  C L0497  Barra de guías (#gbar)
+        3.4.2  H L0914  Barra de guías (#gbar)
+        3.4.3  H L1116  Hoja Cuadrícula y guías (#sh-g)
+        3.4.4  J L3343  Cuadrícula y guías · contiene: GDF, GD, GE, gdrag, grT, glp, gcf, gdLoad +18 · 23 enlaces o bloques de eventos
+   ── GRUPO 3.5 · Atajos de teclado
+        3.5.1  C L0437  Teclas (kbd)
+        3.5.2  H L1076  Hoja Atajos de teclado (#sh-k)
+        3.5.3  J L3290  Atajos de teclado · contiene: KEYS, kUI, typing, goF, zoomBy · 3 enlaces o bloques de eventos
 
-      - name: Comprobar archivos de entrada
-        run: |
-          test -f index.html || { echo "::error::Falta index.html en la raíz del repositorio"; exit 1; }
-          if [ -f "$ICON_SRC" ]; then echo "Ícono base: $ICON_SRC"; else echo "::warning::No existe $ICON_SRC; se usará el ícono por defecto de Capacitor"; fi
+══ SECCIÓN 4 · HERRAMIENTAS · bote, formas, acceso rápido, selección y transformación
+   ── GRUPO 4.1 · Bote de pintura
+        4.1.1  J L1938  Bote de pintura con cierre de huecos · contiene: dil, fill
+   ── GRUPO 4.2 · Formas
+        4.2.1  H L0909  Confirmar forma (#cfm), aviso (#tst) y paleta rápida (#qp)
+        4.2.2  J L2020  Formas: geometría, manejadores y confirmación · contiene: SHP, vis, box, geom, nsh, pbCl, pbOut, pbezPts +11 · 3 enlaces o bloques de eventos
+   ── GRUPO 4.3 · Acceso rápido
+        4.3.1  J L2153  Acceso rápido: aviso, botones y configuración · contiene: toast, QA, qOk, qaUI, qaCfg · 4 enlaces o bloques de eventos
+   ── GRUPO 4.4 · Selección
+        4.4.1  C L0371  Selección por gama de colores y contador de deselección
+        4.4.2  C L0449  Barra de selección (#sbar, modos y botones)
+        4.4.3  H L0918  Barra de selección y transformación (#dsel, #sbar, #sb1)
+        4.4.4  J L2618  Selección: lazo, varita y rectángulo · contiene: selM, selMx, selN, selNx, selF, selFx, selO, selOx +21
+        4.4.5  J L2698  Selección pintando (bote de selección) · contiene: PB, pbStart, pbPush, pbDisk, pbLine, pbSeed, pbPump, pbBlur +3
+        4.4.6  J L2778  Selección por gama de colores · contiene: rgStart, rgSample, rgCompute, rgUpd, rgLive, rgDown, rgMoveTo, rgUp +3 · 4 enlaces o bloques de eventos
+        4.4.7  J L2884  Selección: puntero, copiar, pegar y borrar · contiene: selHit, selDown, selMove, selUp, selAll, selInvert, selCopy, selErase +1
+        4.4.8  J L3072  Barra de selección: botones y estado · contiene: tfMin · 17 enlaces o bloques de eventos
+        4.4.9  J L3098  Selección activa en otras herramientas · contiene: SCL, selMask, dsb, selDrawTo, selClip
+   ── GRUPO 4.5 · Transformación
+        4.5.1  C L0599  Panel Transformar (#sb1, #tfm, #tfa)
+        4.5.2  J L2939  Mover, escalar y rotar · contiene: tfBase, tfDraw
+        4.5.3  J L2948  Perspectiva, malla y repetir · contiene: homog, tfPar, ibl, inPoly, tfWarp, tfMode, tfpDown, tfpMove +12
+        4.5.4  J L3081  Transformar compacto: modos, ejes y deslizadores · contiene: tfBuild, tfSync · 2 enlaces o bloques de eventos
+   ── GRUPO 4.6 · Herramientas y hojas
+        4.6.1  H L0965  Barra de herramientas (lápiz, borrador, bote, cuentagotas, formas, selección, capas y color)
+        4.6.2  J L3799  Herramientas y hojas · contiene: setTool, lastT, sheet · 5 enlaces o bloques de eventos
 
-      - name: Instalar Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
+══ SECCIÓN 5 · COLOR · selector, paletas y cuentagotas
+   ── GRUPO 5.1 · Selector de color propio
+        5.1.1  C L0609  Rueda de color (cw)
+        5.1.2  J L2579  Selector de color propio · 1 enlaces o bloques de eventos
+   ── GRUPO 5.2 · Paletas, recientes y cuentagotas
+        5.2.1  C L0260  Selector de color: muestras, vista previa, hex, SV y tono
+        5.2.2  H L0996  Hoja Color (#sh-c)
+        5.2.3  J L3811  Paletas, recientes, HSV y cuentagotas · contiene: PRE, HM, UP, REC, pidx, pe, HS, NB +21 · 15 enlaces o bloques de eventos
 
-      - name: Instalar Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+══ SECCIÓN 6 · CAPAS
+   ── GRUPO 6.1 · Lista y propiedades de capas
+        6.1.1  C L0286  Lista de capas y propiedades
+        6.1.2  H L1027  Hoja Capas (#sh-l)
+        6.1.3  J L3966  Capas: lista, propiedades y mezcla · contiene: BG, BN, listUI, propsUI, layersUI, blendUI, stepO, mv · 5 enlaces o bloques de eventos
+   ── GRUPO 6.2 · Historial de estructura y duplicado
+        6.2.1  J L4010  Historial de estructura de capas · contiene: lySnap, lyPush, lyOk, lyRestore, lyNew
+        6.2.2  J L4017  Duplicar con selección y HUD al clon · contiene: selDup
+   ── GRUPO 6.3 · Reordenar capas
+        6.3.1  C L0745  Reordenar capas (asa y arrastre)
+        6.3.2  J L4030  Reordenar capas (asa o pulsación larga) · contiene: LD, lyDrag, lyGo, lyMove, lyPlace, lyTick, lyEnd · 9 enlaces o bloques de eventos
+   ── GRUPO 6.4 · Fusión, bloqueo alfa y fondo
+        6.4.1  J L3109  Capas: bloqueo alfa, duplicar y fusionar · contiene: doMerge, mgT · 3 enlaces o bloques de eventos
+   ── GRUPO 6.5 · Acciones de capa
+        6.5.1  C+H+J    Barra lateral, menú ⋮ (blanco a transparente, seleccionar opacidad, renombrar, bloquear, modo solo, PNG), fondo de vista y botones de acceso rápido de capa · contiene: lyW2T, lyFlip, lySelOp, lyLockT, lySoloT, vbgDraw
 
-      - name: Preparar la web (index.html y el ícono)
-        run: |
-          rm -rf www && mkdir -p www
-          cp index.html www/index.html
-          if [ -d icon ]; then cp -r icon www/icon; fi
+══ SECCIÓN 7 · ANIMACIÓN Y AUDIO
+   ── GRUPO 7.1 · Cuadros y línea de tiempo
+        7.1.1  C L0458  Línea de tiempo y pista de audio
+        7.1.2  H L0978  Barra de animación, línea de tiempo (#tl) y pista de audio (#aw)
+        7.1.3  J L3161  Duración en tiempo real · contiene: fpsV, durS, fmtD, cntUI
+        7.1.4  J L4146  Cuadros: añadir, duplicar, borrar y reproducir · contiene: pi, playStart, playStop · 4 enlaces o bloques de eventos
+        7.1.5  J L4168  Reordenar cuadros · contiene: bindDrag, startDrag, upd, dCancel · 5 enlaces o bloques de eventos
+   ── GRUPO 7.2 · Audio y grabación
+        7.2.1  C L0463  Hoja de audio: cabecera, estadísticas, ondas, recorte y grabación
+        7.2.2  C L0508  Audio: recorte previo a añadir (#atrim, #ptp)
+        7.2.3  H L1080  Hoja Audio (#sh-a)
+        7.2.4  J L3468  Audio: estado, decodificación y vista · contiene: AC, AT, ai, AU, aSrcs, aT, recOn, pT0 +50
+        7.2.5  J L3545  Recorte y ventana de audio · contiene: trimDraw, trimBind, auOverview, auStrip, auPrev, pvSet, pvHold, pvClear +19 · 33 enlaces o bloques de eventos
+        7.2.6  J L3705  Recorte antes de añadir · contiene: apBtn, apStop, apPlay, apDraw, apUI, ptNudge, apOk, apCancel · 10 enlaces o bloques de eventos
+        7.2.7  J L3745  Grabación y vídeo · contiene: arec, recGo, astop, recDone, xVid · 2 enlaces o bloques de eventos
 
-      - name: Instalar Capacitor
-        run: |
-          npm init -y >/dev/null
-          npm install --no-audit --no-fund "@capacitor/core@${CAP_VERSION}" "@capacitor/cli@${CAP_VERSION}" "@capacitor/android@${CAP_VERSION}"
-          npx cap telemetry off || true
+══ SECCIÓN 8 · AJUSTES Y CONTROLES · hojas de ajustes, HUD y paleta rápida
+   ── GRUPO 8.1 · Ajustes por herramienta
+        8.1.1  C L0318  Vista previa de herramienta (#tpv)
+        8.1.2  C L0345  Ajustes por herramienta: categorías plegables, rejillas y pasos
+        8.1.3  C L0781  Ajustes: categorías anidadas sin desborde horizontal
+        8.1.4  H L1062  Hoja Ajustes por herramienta (#sh-t)
+        8.1.5  J L1750  Ajustes por herramienta: categorías, rejillas y hoja · contiene: PNT, WND, RNG, TS, pvw, shpGrid, fv, PTG, TMAIN +3
+        8.1.6  C      Hoja de herramienta: 85 % de alto, cabecera y vista previa fijas (solo se desplaza desde Trazo hacia abajo)
+   ── GRUPO 8.2 · Ajustes generales
+        8.2.1  C L0716  Ajustes unificados, transformar compacto e interruptor de guías
+        8.2.2  H L1041  Hoja Ajustes del lienzo (#sh-s)
+        8.2.3  H L1059  Hoja Ajustes generales (#sh-h)
+        8.2.4  J L1856  Ajustes generales y mapa único de Ajustes · contiene: PNQ, GEN, GENX, genSheet, GHK, PNK, MVS, apSheet · 4 enlaces o bloques de eventos
+   ── GRUPO 8.3 · HUD de controles
+        8.3.1  C L0423  HUD de controles: zoom de interfaz, barras, #bp, .cg y .cr
+        8.3.2  C L0592  Precisión de deslizadores y overlay centrado
+        8.3.3  C L0616  HUD responsivo universal
+        8.3.4  C L0753  HUD del pincel: controles rápidos
+        8.3.5  H L0944  Regla de layout y HUD de controles (#ctl, #cgs)
+        8.3.6  J L2199  Controles rápidos del pincel · contiene: CTR, CT, ctk, bpUI, ctUI, ctApply, ctInit · 1 enlaces o bloques de eventos
+        8.3.7  J L2235  Acople de controles (HUD #ctl) e interfaz · contiene: ctRole, ctDock, ctLimit, ctDockSync, ctLayout, ctDockInit, applyUI · 11 enlaces o bloques de eventos
+        8.3.8  J L2281  Controles opcionales y sliders de precisión · contiene: cqSync · 4 enlaces o bloques de eventos
+   ── GRUPO 8.4 · Paleta rápida sobre el lienzo
+        8.4.1  C L0736  Paleta rápida (#qp)
+        8.4.2  J L4091  Paleta rápida sobre el lienzo · contiene: qpEd, QPM, QPR, qpOpen, qpSig, qpG, qpC, qpDraw +3 · 3 enlaces o bloques de eventos
 
-      - name: Crear el proyecto Android
-        run: |
-          cat > capacitor.config.json <<EOF
-          {
-            "appId": "${APP_ID}",
-            "appName": "${APP_NAME}",
-            "webDir": "www"
-          }
-          EOF
-          npx cap add android
-          npx cap sync android
+══ SECCIÓN 9 · PROYECTOS · nuevo lienzo, guardado, inicio, exportar e importar
+   ── GRUPO 9.1 · Nuevo lienzo y fondo
+        9.1.1  C L0644  Crear lienzo (#sh-n): forma, tamaños y fondo
+        9.1.2  C L0684  Crear lienzo: resoluciones, medidas, fondo y pie fijo
+        9.1.3  H L1009  Hoja Nuevo lienzo (#sh-n)
+        9.1.4  J L3137  Fondo de un proyecto existente · contiene: fbT, bgApply, openSet, bgCfg · 1 enlaces o bloques de eventos
+        9.1.5  J L3878  Nuevo lienzo: límites, resoluciones y UI · contiene: LOWEND_GB, LOWEND_CORES, HI_SIDE, HI_AREA, LOWEND, isHiRes, hiBlocked, hiMsg +24 · 11 enlaces o bloques de eventos · desde imagen: nbFi, nbImgD, nbImgDims, nbLoad, nbFit
+        9.1.6  C+H+J    Redimensionar píxeles del lienzo (#sh-z · botón «Lienzo» #cvb de la barra superior, acceso rápido «canvas» y Ajustes → Tamaño del lienzo): proporción bloqueada por defecto, «Deformación libre» opcional, un paso en Deshacer/Rehacer · contiene: RZ, rzOk, rzCalc, rzScale, rzDec, rzBg, rzG, rzSnap, rzValid, rzRestore, rzPush, rzInfo, rzUI, rzOpen, rzGo · 5 enlaces o bloques de eventos
+   ── GRUPO 9.2 · Guardado local
+        9.2.1  J L4208  Guardado local: IndexedDB y proyectos · contiene: idb, tx, dot, snapProj, save, touch, loadImg, openP +5 · 1 enlaces o bloques de eventos
+   ── GRUPO 9.3 · Inicio y galería
+        9.3.1  C L0249  Pantalla de inicio: menú, botón nuevo, lista y tarjetas
+        9.3.2  C L0572  Modo Dibujo y Animación, selector de inicio y lista
+        9.3.3  H L1006  Hoja de modo de creación (#sh-pm)
+        9.3.4  H L1149  Menú de inicio (#menu)
+        9.3.5  C L0816  Inicio con logotipo: fondo fijo #1C252E, variables oscuras propias y botones verde/azul
+        9.3.5  J L4249  Nuevo proyecto, botón exportar y eventos globales · contiene: PMQ, openNew, pickNew · 9 enlaces o bloques de eventos
+        9.3.6  C+J    Tarjetas de proyecto: miniatura y texto centrados, acciones Duplicar / Borrar con iconos SVG y aviso global · contiene: PI, zkToast, dupP
+   ── GRUPO 9.4 · Exportación
+        9.4.1  C L0441  Hoja de exportación
+        9.4.2  H L1066  Hoja Exportar (#sh-x)
+        9.4.3  J L3169  Exportar: formatos, hoja y opciones · contiene: XF, XH, XI, XD, dl, xname, prog, tick +9 · 3 enlaces o bloques de eventos
+        9.4.4  J L3201  Codificadores: ZIP, GIF, PNG y hoja de sprites · contiene: crcT, crc32, zipBlob, mkPal, near, lzw, xGif, pad3 +7 · 1 enlaces o bloques de eventos
+   ── GRUPO 9.5 · Importación de imágenes
+        9.5.1  C L0503  Vista previa de importación
+        9.5.2  H L1132  Hoja Importar imagen (#sh-i)
+        9.5.3  J L3428  Importar imágenes como capa · contiene: IM, IO, iDims, iUI · 7 enlaces o bloques de eventos
 
-      - name: Permisos de archivos y medios (guardar imágenes, vídeos, GIF y proyectos)
-        run: |
-          python3 - android/app/src/main/AndroidManifest.xml <<'PY'
-          import sys
-          p = sys.argv[1]
-          s = open(p, encoding='utf-8').read()
-          perms = [
-              ('android.permission.READ_MEDIA_IMAGES', ''),
-              ('android.permission.READ_MEDIA_VIDEO', ''),
-              ('android.permission.READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="32"'),
-              ('android.permission.WRITE_EXTERNAL_STORAGE', ' android:maxSdkVersion="28"'),
-          ]
-          add = ''.join('    <uses-permission android:name="%s"%s />\n' % (n, e) for n, e in perms if n not in s)
-          if add:
-              s = s.replace('    <application', add + '    <application', 1) if '    <application' in s else s.replace('<application', add + '<application', 1)
-          if 'requestLegacyExternalStorage' not in s:
-              s = s.replace('<application', '<application android:requestLegacyExternalStorage="true"', 1)
-          open(p, 'w', encoding='utf-8').write(s)
-          PY
+-->
+<!-- GUÍA: toda función o estilo nueva o corrección va en su [SECCIÓN] → [GRUPO] → [SUBGRUPO] (crea el subgrupo si no existe) y se anota en el ÍNDICE GENERAL; no alteres el orden de cascada (CSS) ni de carga (JS). -->
+<!-- REGLA · PANELES FLOTANTES: todo menú, popover o pestaña flotante NUEVO debe (1) llevar la clase .flt (fondo casi opaco + desenfoque en Cristal; sin blur en .glite el fondo es opaco), (2) poner la clase .mo en la hoja que lo contiene al abrirse y quitarla al cerrarse, y marcar con .mob lo que queda detrás (se desenfoca y atenúa). Sin esto, en el tema Cristal el texto de atrás se mezcla con el panel. Ejemplo: #lmm en la hoja de Capas (lyMenu). -->
+<style>
+/* GUÍA: toda regla de estilo nueva o corrección va en su [SECCIÓN] → [GRUPO] → [SUBGRUPO] (crea el subgrupo si no existe) y se anota en el ÍNDICE GENERAL; no alteres el orden de cascada. */
+/* ═══ [SECCIÓN 0 · SOPORTE TRANSVERSAL · base visual, hojas modales, sprites y utilidades globales] ═══ */
+/* ── [GRUPO 0.1 · Tokens, reset y primitivas (barra, botón, input, cuadros)] ── */
+/* · [SUBGRUPO 0.1.1 · Tokens, reset, barra, botones, inputs y cuadros de animación] */
+:root{--bg:#171717;--pn:#202020;--p2:#2b2b2b;--tx:#efefef;--mu:#9d9d9d;--ac:#3ee627;--act:#fff;--bd:#383838;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:light){:root{--bg:#ededed;--pn:#fff;--p2:#f4f4f4;--tx:#1a1a1a;--mu:#6b6b6b;--bd:#dcdcdc}}
+*{-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:14px/1.3 system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;gap:8px;padding:8px;box-sizing:border-box;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+input,select{user-select:text;-webkit-user-select:text}
+.bar{display:flex;align-items:center;gap:4px;background:var(--pn);border:1px solid var(--bd);border-radius:18px;padding:4px 6px;flex-shrink:0;box-shadow:0 4px 18px #0003}
+.ib{width:40px;height:40px;flex:none;border:0;border-radius:12px;background:none;color:var(--tx);display:grid;place-items:center;cursor:pointer;transition:background .15s}
+.ib:hover{background:var(--p2)}.ib.on{background:var(--ac);color:var(--act)}
+.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+input[type=number],select,#nm,.ln{background:var(--p2);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:8px;font:inherit;min-width:0}
+input[type=range],input[type=checkbox]{accent-color:var(--ac)}
+input[type=color]{width:40px;height:34px;border:0;padding:0;background:none}
+#nm{flex:1}#fps{width:54px}#sz{flex:1;min-width:0}
+#st{width:8px;height:8px;border-radius:50%;background:var(--mu);flex:none;margin:0 4px}
+#st.pd{background:#f5a524}#st.ok{background:#22c55e}#st.er{background:#ef4444}
+#cnt{margin-left:auto;color:var(--mu);min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;text-align:right;padding-right:6px;white-space:nowrap;font-size:12px}
+.cb{width:34px;height:34px;flex:none;border-radius:50%;border:3px solid var(--bd);cursor:pointer;margin:0 4px}
+.stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+#cv{max-width:100%;max-height:100%;aspect-ratio:16/9;background:#fff;border-radius:0;box-shadow:0 6px 28px #0006;touch-action:none;cursor:crosshair}
+#tl{display:flex;gap:6px;overflow-x:auto;padding:4px;flex-shrink:0}
+.fr{flex:0 0 auto;border:2px solid var(--bd);border-radius:10px;background:var(--pn);text-align:center;font-size:10px;color:var(--mu);cursor:pointer;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.fr.sel{border-color:var(--ac);color:var(--tx)}.fr.tgt{border-style:dashed;border-color:var(--ac)}
+.fr canvas{display:block;height:44px;width:auto;min-width:22px;background:#fff}
+/* ── [GRUPO 0.2 · Overlay y hojas modales · tarjetas, filas, interruptores, chips] ── */
+/* · [SUBGRUPO 0.2.1 · Overlay, hojas, filas, muestras y capas base] */
+.ov{position:fixed;inset:0;background:#0009;display:flex;visibility:hidden;opacity:0;transition:opacity .18s ease,visibility 0s linear .18s;z-index:30;align-items:flex-end;justify-content:center}.ov.on{visibility:visible;opacity:1;transition:opacity .18s ease}
+.sh{display:none;background:var(--pn);width:min(100%,520px);max-height:78vh;overflow:auto;border-radius:22px 22px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box;transition:transform .2s ease}.sh.on{display:block;animation:shup .22s cubic-bezier(.2,.8,.2,1)}.ov:not(.on) .sh{transform:translateY(26px)}
+@keyframes shup{from{transform:translateY(34px);opacity:0}to{transform:none;opacity:1}}
+.sh h3{margin:2px 0 12px;font-size:16px}
+.rw{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--bd)}.rw input[type=range]{width:55%}
+#sw{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:12px;justify-items:center}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid var(--bd);cursor:pointer;padding:0}
+.ly.sel{border-color:var(--ac);background:var(--p2)}
+.row{display:flex;gap:6px;justify-content:center}
+/* ═══ [SECCIÓN 9 · PROYECTOS · nuevo lienzo, guardado, inicio, exportar e importar] ═══ */
+/* ── [GRUPO 9.3 · Inicio y galería] ── */
+/* · [SUBGRUPO 9.3.1 · Pantalla de inicio: menú, botón nuevo, lista y tarjetas] */
+#menu{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px));box-sizing:border-box;text-align:center}
+#menu.h{display:none}#menu h1{margin:8px 0 16px;font-size:28px}
+#new{display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:16px;padding:12px 22px;border:0;border-radius:14px;background:var(--ac);color:var(--act);cursor:pointer}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;max-width:760px;margin:18px auto}
+.card{background:var(--pn);border:1px solid var(--bd);border-radius:16px;overflow:hidden;cursor:pointer;text-align:left}
+.card img{width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--p2);display:block}
+.card>div{padding:8px}.card small{color:var(--mu)}.card button{float:right;border:0;background:var(--p2);color:var(--tx);border-radius:8px;padding:3px 8px;cursor:pointer}
+#note{color:#f5a524}small{color:var(--mu)}
+/* ═══ [SECCIÓN 5 · COLOR · selector, paletas y cuentagotas] ═══ */
+/* ── [GRUPO 5.2 · Paletas, recientes y cuentagotas] ── */
+/* · [SUBGRUPO 5.2.1 · Selector de color: muestras, vista previa, hex, SV y tono] */
+.sw{width:34px;height:34px;border-radius:10px;border:2px solid var(--bd);cursor:pointer;padding:0;flex:none}.sw:active{transform:scale(.92)}
+.sws{display:flex;flex-wrap:wrap;gap:8px}.ed .sw{border-color:#ef4444}
+.chd{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+#cprev{width:44px;height:44px;border-radius:14px;border:2px solid var(--bd);flex:none}
+#hex{flex:1;min-width:0;background:var(--p2);color:var(--tx);border:1px solid var(--bd);border-radius:12px;padding:10px;font:600 16px ui-monospace,monospace;text-transform:uppercase}
+#sv{position:relative;height:170px;border-radius:16px;touch-action:none;cursor:crosshair;border:1px solid var(--bd)}
+#svk{position:absolute;width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #0007,0 2px 8px #0006;transform:translate(-50%,-50%);pointer-events:none}
+#hue{-webkit-appearance:none;appearance:none;width:100%;height:16px;border-radius:10px;margin:14px 0 4px;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+#hue::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid var(--ac);box-shadow:0 2px 8px #0006}
+#hue::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--ac)}
+/* ═══ [SECCIÓN 0 · SOPORTE TRANSVERSAL · base visual, hojas modales, sprites y utilidades globales] ═══ */
+/* ── [GRUPO 0.2 · Overlay y hojas modales · tarjetas, filas, interruptores, chips] ── */
+/* · [SUBGRUPO 0.2.2 · Encabezados, chips, segmentados y botón primario] */
+.sh h4{margin:16px 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.hr{display:flex;align-items:center;gap:8px;margin-bottom:8px}.hr span{width:80px;font-size:12px;color:var(--mu);flex:none}
+#pchips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
+.chip,.tb{border:1px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:999px;padding:7px 13px;font:inherit;cursor:pointer;white-space:nowrap;flex:none}
+.chip.on,.tb.on{background:var(--ac);border-color:var(--ac);color:var(--act)}
+#pname{width:100%;box-sizing:border-box;margin-bottom:10px;background:var(--p2);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:8px;font:inherit}
+.seg{display:flex;background:var(--p2);border-radius:14px;padding:3px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:none;color:var(--tx);padding:10px;border-radius:11px;font:inherit;cursor:pointer}.seg button.on{background:var(--ac);color:var(--act)}
+#bgp{max-width:100%;border-radius:14px;border:1px solid var(--bd);margin:12px auto;display:block}
+.pri{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:16px;padding:12px 22px;border:0;border-radius:14px;background:var(--ac);color:var(--act);cursor:pointer}.pri:disabled{opacity:.4}#mk{width:100%}
+/* ═══ [SECCIÓN 6 · CAPAS] ═══ */
+/* ── [GRUPO 6.1 · Lista y propiedades de capas] ── */
+/* · [SUBGRUPO 6.1.1 · Lista de capas y propiedades] */
+.ly{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--bd);border-radius:14px;margin-bottom:8px;cursor:pointer;position:relative}
+.ly.clr{margin-left:26px}.ly .clp{position:absolute;left:-24px;top:50%;margin-top:-11px;color:var(--ac)}
+/* OJO: .lt = miniatura de capa (64×36). NUNCA usar 'lt' como clase del tema en <html>: el modo claro usa 'zlight'. */
+.lt{width:64px;height:36px;flex:none;border-radius:8px;border:1px solid var(--bd);background:repeating-conic-gradient(#8884 0 25%,#0000 0 50%) 0 0/12px 12px,#fff2}
+.li{flex:1;min-width:0}.li b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.li small{color:var(--mu)}
+#ll{max-height:30vh;overflow:auto;margin-bottom:8px;padding-left:2px}
+#lp{border-top:1px solid var(--bd);margin-top:12px;padding-top:12px}
+#lname{width:100%;box-sizing:border-box;margin-bottom:10px}
+.lbtns{display:flex;gap:8px}
+.tgl{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border-radius:14px;border:1px solid var(--bd);background:var(--p2);color:var(--tx);font:inherit;font-weight:600;cursor:pointer}
+.tgl.on{background:var(--ac);border-color:var(--ac);color:var(--act)}.tgl:disabled{opacity:.4}
+#lhint{display:block;margin:8px 2px 10px;min-height:1.3em}
+.lop{display:flex;align-items:center;gap:8px}.lop input{flex:1}.lop b{width:46px;text-align:right}
+/* ═══ [SECCIÓN 2 · PINCELES Y MOTOR DE TRAZO] ═══ */
+/* ── [GRUPO 2.5 · Presets y galería de pinceles] ── */
+/* · [SUBGRUPO 2.5.1 · Hoja de pinceles: cabecera, rejilla y miniaturas] */
+.bh{display:flex;align-items:center;gap:8px;margin-bottom:8px}.bh h3{margin:0}
+.bw{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.bm{border:2px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:14px;padding:6px;cursor:pointer;font:inherit}.bm.on{border-color:var(--ac)}
+.bm canvas{width:100%;aspect-ratio:5/3;border-radius:9px;display:block}.bm span{display:block;font-size:12px;margin-top:5px}
+/* ═══ [SECCIÓN 0 · SOPORTE TRANSVERSAL · base visual, hojas modales, sprites y utilidades globales] ═══ */
+/* ── [GRUPO 0.2 · Overlay y hojas modales · tarjetas, filas, interruptores, chips] ── */
+/* · [SUBGRUPO 0.2.3 · Tarjetas, pistas, filas con deslizador e interruptor] */
+.cd{background:var(--p2);border-radius:16px;padding:4px 14px 10px;margin-bottom:12px}.cd .rw:last-child{border-bottom:0}
+.hint{color:var(--mu);font-size:13px;margin:8px 0 10px}
+.rw.col{flex-direction:column;align-items:stretch;gap:8px}.rw.col .seg{margin:0}
+.rr{display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end}.rr input[type=range]{width:auto;flex:1;max-width:190px}.rr output{min-width:44px;text-align:right;color:var(--mu);font-size:13px}
+.swt{-webkit-appearance:none;appearance:none;width:48px;height:28px;border-radius:99px;background:var(--bd);position:relative;cursor:pointer;transition:.15s;flex:none;border:0}
+.swt::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0005;transition:.15s}
+.swt:checked{background:var(--ac)}.swt:checked::after{left:23px}
+/* ═══ [SECCIÓN 8 · AJUSTES Y CONTROLES · hojas de ajustes, HUD y paleta rápida] ═══ */
+/* ── [GRUPO 8.1 · Ajustes por herramienta] ── */
+/* · [SUBGRUPO 8.1.1 · Vista previa de herramienta (#tpv)] */
+#tpv{width:100%;height:96px;border-radius:14px;border:1px solid var(--bd);margin-bottom:6px;display:block;background:repeating-conic-gradient(#8884 0 25%,#0000 0 50%) 0 0/16px 16px,#fff3}
+/* ═══ [SECCIÓN 3 · ENTRADA Y VISTA · punteros, zoom, simetría, cuadrícula y atajos] ═══ */
+/* ── [GRUPO 3.3 · Vista: zoom, encuadre y pellizco] ── */
+/* · [SUBGRUPO 3.3.1 · Superposición del lienzo: acceso rápido, zoom, confirmación, aviso, engranaje y aro de tamaño] */
+#sov{position:absolute;inset:6px 6px auto 6px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none;z-index:3}
+#sov>*{pointer-events:auto}
+#qa{display:flex;gap:5px;overflow-x:auto;max-width:64%;padding:2px}
+.qb,.sm{width:34px;height:34px;border-radius:11px;background:var(--pn);border:1px solid var(--bd);color:var(--tx);display:grid;place-items:center;flex:none;box-shadow:0 2px 8px #0003;cursor:pointer;padding:0;transition:background .15s,transform .1s}
+.qb:active,.sm:active{transform:scale(.92)}.qb.on,.sm.on{background:var(--ac);border-color:var(--ac);color:var(--act)}
+#vw{display:flex;align-items:center;gap:2px;background:var(--pn);border:1px solid var(--bd);border-radius:14px;padding:2px 6px 2px 2px;box-shadow:0 2px 8px #0003}
+#vw .sm{box-shadow:none;border:0;background:none;width:32px;height:32px}.qb .ic,.sm .ic{width:19px;height:19px}.chip:disabled{opacity:.4;cursor:default}#vw .sm.on{background:var(--ac)}
+#zl{font-size:11px;min-width:36px;text-align:center;color:var(--mu)}
+#cfm{position:absolute;left:50%;bottom:8px;transform:translate(-50%,12px);opacity:0;pointer-events:none;display:flex;gap:6px;background:var(--pn);border:1px solid var(--bd);border-radius:16px;padding:4px;box-shadow:0 4px 16px #0004;transition:opacity .15s,transform .15s;z-index:3}
+#cfm.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}#cfm .ok{background:var(--ac);color:var(--act)}
+#tst{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);background:#000c;color:#fff;padding:6px 12px;border-radius:12px;font-size:13px;opacity:0;transition:opacity .15s;pointer-events:none;z-index:4;white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center}#tst.on{opacity:1}#tst.tp{bottom:auto;top:104px}
+#mset{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:14px;width:46px;height:46px;border-radius:15px;background:var(--pn);border:1px solid var(--bd);box-shadow:0 2px 10px #0002}#mset .ic{width:24px;height:24px}
+#szr{position:absolute;z-index:1;pointer-events:none;box-sizing:border-box;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px #000b,inset 0 0 0 1px #000b;opacity:0;transform:translate(-50%,-50%);transition:opacity .12s}#szr.on{opacity:1}
+/* ═══ [SECCIÓN 1 · NÚCLEO · tema, estado, render, historial y arranque] ═══ */
+/* ── [GRUPO 1.1 · Tema, acento, piel visual y Cristal] ── */
+/* · [SUBGRUPO 1.1.1 · Selector de temas] */
+.thg{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.thm{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 2px 8px;border:2px solid transparent;border-radius:14px;background:var(--p2);color:var(--tx);font:inherit;font-size:11px;cursor:pointer;min-width:0}
+.thm i{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 2px #fff3}.thm span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thm.on{border-color:var(--ac)}.thm.on i{box-shadow:0 0 0 3px var(--pn),0 0 0 5px var(--ac)}
+/* ═══ [SECCIÓN 8 · AJUSTES Y CONTROLES · hojas de ajustes, HUD y paleta rápida] ═══ */
+/* ── [GRUPO 8.1 · Ajustes por herramienta] ── */
+/* · [SUBGRUPO 8.1.2 · Ajustes por herramienta: categorías plegables, rejillas y pasos] */
+.dbp{border-radius:12px;padding:16px 10px;text-align:center;font-size:13px;font-weight:600;border:1px solid var(--bd)}
+.sw.sel{outline:2px solid var(--ac);outline-offset:2px}
+.shg.two .shb:last-child:nth-child(odd){grid-column:1/-1}
+.tsh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 8px}.tsh h3{margin:0}
+.tca{border:1px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:99px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.tg{margin-bottom:2px}
+.tgh{display:flex;align-items:center;gap:8px;width:100%;border:0;border-top:1px solid var(--bd);background:none;color:var(--mu);padding:12px 2px;font:inherit;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.tgh b{flex:1;text-align:left;font-weight:700}
+.chv{width:7px;height:7px;border-right:2px solid var(--mu);border-bottom:2px solid var(--mu);transform:rotate(45deg);transition:transform .15s;margin:0 4px 3px 0}.tg.closed .chv{transform:rotate(-45deg);margin:0 5px 0 0}
+.tg.closed .tgb{display:none}
+.tgb{display:flex;flex-direction:column;gap:8px;padding:0 0 12px}
+.tgr{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tgr>.tl:last-child:nth-child(odd){grid-column:1/-1}
+.tl{background:var(--p2);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;transition:opacity .15s}
+.tl.off{opacity:.38;pointer-events:none}
+.tlb{font-size:12px;color:var(--mu);line-height:1.25}
+.tlh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}.tlh output{color:var(--ac);font-weight:700;font-variant-numeric:tabular-nums}
+.tl input[type=range]{width:100%;margin:2px 0}
+.tl.tsw{flex-direction:row;align-items:center;justify-content:space-between;gap:10px}.tl.tsw .tlb{font-size:13px;color:var(--tx)}
+.stp{display:flex;align-items:center;gap:6px}.stp button{width:40px;height:40px;border:0;border-radius:11px;background:var(--pn);color:var(--tx);font:600 20px/1 system-ui;cursor:pointer;touch-action:manipulation;flex:none;user-select:none}.stp button:active{background:var(--ac);color:var(--act)}
+.stp output{flex:1;text-align:center;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tl .seg{margin:0;background:var(--pn)}
+.tin{margin:0;font-size:12px;color:var(--mu);line-height:1.35;padding:0 2px}
+.shg.two{grid-template-columns:1fr 1fr}.shg.two .shb{flex-direction:row;justify-content:flex-start;gap:10px;padding:13px 12px;font-size:13px}
+/* ═══ [SECCIÓN 4 · HERRAMIENTAS · bote, formas, acceso rápido, selección y transformación] ═══ */
+/* ── [GRUPO 4.4 · Selección] ── */
+/* · [SUBGRUPO 4.4.1 · Selección por gama de colores y contador de deselección] */
+#sbr{flex-direction:column;align-items:stretch;gap:5px;padding:0 2px 6px;margin-bottom:3px;border-bottom:1px solid var(--bd)}
+#sbr small{text-align:center;color:var(--mu);font-size:11px;line-height:1.2}
+#sbr .rw2{display:flex;align-items:center;justify-content:center;gap:4px}
+#rg_pts{display:flex;gap:6px;margin:0 4px}
+.rgp{width:34px;height:34px;flex:none;border-radius:50%;border:2px dashed var(--bd);background:none;color:var(--mu);display:grid;place-items:center;font:600 16px/1 system-ui;cursor:pointer;padding:0}
+.rgp.f{border:2px solid var(--tx);color:#fff}.rgp i{font-style:normal}.rgp.f i{font-size:13px;text-shadow:0 0 3px #000,0 0 3px #000}
+#sbar .ok:disabled{opacity:.35}
+#sb_x{position:relative}#sb_x[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;top:1px;right:1px;min-width:16px;height:16px;border-radius:99px;background:var(--ac);color:var(--act);font:700 10px/16px system-ui;text-align:center;padding:0 3px;box-sizing:border-box}
+/* ═══ [SECCIÓN 2 · PINCELES Y MOTOR DE TRAZO] ═══ */
+/* ── [GRUPO 2.5 · Presets y galería de pinceles] ── */
+/* · [SUBGRUPO 2.5.2 · Galería y presets de pinceles: chips, buscador, pestañas y tarjetas] */
+.chips,#nres{display:flex;flex-wrap:wrap;gap:8px}.chip small{display:block;font-size:11px;opacity:.75;color:inherit}
+#ndim{display:block;margin:8px 2px 2px;color:var(--mu)}
+#mk{position:sticky;bottom:-2px;box-shadow:0 -8px 12px var(--pn)}
+.shg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.shb{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border:1px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:14px;font:inherit;font-size:11px;cursor:pointer;text-align:center}.shb.on{background:var(--ac);border-color:var(--ac);color:var(--act)}
+.bgs{display:flex;gap:6px;margin-bottom:8px;position:relative}
+.bgs input{flex:1;min-width:0;min-height:42px;padding:0 38px 0 12px;border:1px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:12px;font:inherit;font-size:14px}
+.bgx{position:absolute;right:52px;top:5px;width:32px;height:32px;border:0;background:none;color:var(--tx);font-size:20px;cursor:pointer;border-radius:50%}
+.bgv{flex:none;width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:12px;cursor:pointer}
+.bgc{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:6px;padding-bottom:2px}
+.bgc button{flex:none;min-height:36px;padding:0 12px;border:1px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:999px;font:inherit;font-size:12px;cursor:pointer}
+.bgc button.on{background:var(--ac);border-color:var(--ac);color:var(--act)}.bgc small{opacity:.65}
+.bgn{margin:0 0 8px;font-size:11px;opacity:.75}
+.bgt{position:relative}.bgt[hidden]{display:none}.bgt .shb{width:100%;height:100%}.shb b{font-weight:600}.shb small{display:none;font-size:10px;opacity:.7}
+.bgf{position:absolute;top:3px;right:3px;width:30px;height:30px;border:0;border-radius:50%;background:#0006;color:#fff;font-size:16px;line-height:1;cursor:pointer}.bgf.on{color:#ffd36b}
+.bgtb{display:flex;gap:4px;margin-bottom:10px;padding:4px;border:1px solid var(--bd);background:var(--p2);border-radius:14px}
+.bgtb button{flex:1;min-height:38px;border:0;border-radius:10px;background:none;color:var(--tx);font:inherit;font-size:13px;font-weight:600;cursor:pointer}.bgtb button.on{background:var(--ac);color:var(--act)}
+.bps{display:grid;gap:6px;margin-bottom:10px;padding:10px;border:1px dashed var(--bd);border-radius:14px}
+.bps input,.bpe input{min-width:0;min-height:40px;padding:0 12px;border:1px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:10px;font:inherit;font-size:14px}
+.bpb,.bpa button{min-height:40px;padding:0 12px;border:1px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:10px;font:inherit;font-size:12px;cursor:pointer}
+.bpb{width:100%;background:var(--ac);border-color:var(--ac);color:var(--act);font-size:13px;font-weight:600}
+.bgs .bgv.t{width:auto;padding:0 12px;font-size:12px;white-space:nowrap}
+.bpc{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px;margin-bottom:8px;padding:6px;border:1px solid var(--bd);background:var(--p2);border-radius:14px}.bpc.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}
+.bpm{display:flex;align-items:center;gap:10px;min-width:0;padding:2px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.bpm canvas{flex:none;width:96px;height:36px;border-radius:8px;background:#272c42}.bpm span{display:flex;flex-direction:column;min-width:0}
+.bpm b,.bpm small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bpm small{font-size:10px;opacity:.7}
+.bpc .bgf{position:static;width:36px;height:36px;background:none;color:inherit;font-size:20px}.bpc .bgf.on{color:#ffd36b}
+.bpk{width:36px;height:36px;border:0;border-radius:50%;background:none;color:inherit;font-size:20px;cursor:pointer}
+.bpe{grid-column:1/-1;display:grid;gap:6px;padding-top:6px}.bpe[hidden]{display:none}.bpa{display:grid;grid-template-columns:1fr 1fr;gap:6px}.bpa button.sure{background:#e5484d;border-color:#e5484d;color:#fff}
+.bpm:focus-visible,.bpk:focus-visible,.bpb:focus-visible,.bpa button:focus-visible,.bgtb button:focus-visible,.bps input:focus-visible,.bpe input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.shg.b3{grid-template-columns:repeat(3,1fr)}.shg.b3.ls{grid-template-columns:1fr}
+.shg.ls .shb{flex-direction:row;gap:10px;padding:8px 44px 8px 8px;text-align:left}.shg.ls .shb canvas{width:96px!important;flex:none}.shg.ls .shb small{display:block}.shg.ls .shb span{display:flex;flex-direction:column}
+.bgs input:focus-visible,.bgx:focus-visible,.bgv:focus-visible,.bgc button:focus-visible,.bgt .shb:focus-visible,.bgf:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+/* ═══ [SECCIÓN 0 · SOPORTE TRANSVERSAL · base visual, hojas modales, sprites y utilidades globales] ═══ */
+/* ── [GRUPO 0.5 · Utilidades visuales globales] ── */
+/* · [SUBGRUPO 0.5.1 · Transiciones y movimiento reducido] */
+.ib{transition:background .15s,transform .1s}.ib:active{transform:scale(.93)}
+@media(prefers-reduced-motion:reduce){.ov,.sh,#cfm,.qb,.sm,.ib{transition:none!important;animation:none!important}}
+/* ═══ [SECCIÓN 8 · AJUSTES Y CONTROLES · hojas de ajustes, HUD y paleta rápida] ═══ */
+/* ── [GRUPO 8.3 · HUD de controles] ── */
+/* · [SUBGRUPO 8.3.1 · HUD de controles: zoom de interfaz, barras, #bp, .cg y .cr] */
+.bar,#sov,#cfm,#tst,#sbar,#gbar{zoom:var(--ui,.85)}
+.bar.even{justify-content:space-between;padding:4px 10px}
+.ctl{gap:10px;padding:6px 10px}
+#bp{width:38px;height:38px;flex:none;border-radius:12px;border:1px solid var(--bd);background:repeating-conic-gradient(#8884 0 25%,#0000 0 50%) 0 0/10px 10px,#fff3;display:grid;place-items:center;overflow:hidden}
+#bp i{display:block;border-radius:50%}
+.cg{flex:1;min-width:0}.cl{display:block;font-size:11px;color:var(--mu);margin-bottom:1px;letter-spacing:.02em}
+.cr{display:flex;align-items:center;gap:6px}.cr input[type=range]{flex:1;min-width:0;height:26px;margin:0}
+.cr input[type=number]{width:46px;padding:5px 2px;text-align:center;font-weight:700;-moz-appearance:textfield}
+.cr input[type=number]::-webkit-outer-spin-button,.cr input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.cr small{width:16px;font-size:11px}
+.lbtns .tgl{padding:11px 4px;font-size:13px;gap:6px}#lmg.on{background:var(--ac);color:var(--act)}
+/* ═══ [SECCIÓN 3 · ENTRADA Y VISTA · punteros, zoom, simetría, cuadrícula y atajos] ═══ */
+/* ── [GRUPO 3.5 · Atajos de teclado] ── */
+/* · [SUBGRUPO 3.5.1 · Teclas (kbd)] */
+kbd{background:var(--p2);border:1px solid var(--bd);border-bottom-width:2px;border-radius:8px;padding:2px 8px;font:600 12px ui-monospace,monospace;white-space:nowrap}#kl .rw{padding:7px 0}
+/* ═══ [SECCIÓN 9 · PROYECTOS · nuevo lienzo, guardado, inicio, exportar e importar] ═══ */
+/* ── [GRUPO 9.4 · Exportación] ── */
+/* · [SUBGRUPO 9.4.1 · Hoja de exportación] */
+#xinfo{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;background:var(--p2);border-radius:16px;padding:12px 14px;margin-bottom:4px}
+#xinfo small{display:block}#xd{display:block;font-size:30px;line-height:1.1}#xi{color:var(--mu);font-size:13px;text-align:right}
+#xdim,#xh{display:block;margin:8px 2px 2px;color:var(--mu)}
+#xpg{height:6px;border-radius:99px;background:var(--p2);overflow:hidden;margin:12px 0 10px}#xpg i{display:block;height:100%;width:0;background:var(--ac);transition:width .1s}
+#sh-x .xhd{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:2px 2px 14px}#sh-x .xhd h3{margin:0;font-size:20px}#sh-x .xhd small{color:var(--mu);font-size:12.5px;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xtabs{display:flex;background:var(--p2);border-radius:14px;padding:3px;margin-bottom:12px}.xtabs button{flex:1;border:0;background:none;color:var(--mu);font:inherit;font-size:14px;padding:9px 4px;border-radius:11px;cursor:pointer;transition:.15s}.xtabs button.on{background:var(--pn);color:var(--tx);box-shadow:0 1px 6px #0004}
+.xgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}.xgrid .xc:last-child:nth-child(odd){grid-column:1/-1}
+.xc{position:relative;display:flex;flex-direction:column;gap:3px;text-align:left;border:1.5px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:14px;padding:12px 34px 12px 13px;font:inherit;cursor:pointer;transition:.15s}.xc b{font-size:15px;font-weight:600}.xc small{color:var(--mu);font-size:12px;line-height:1.3}
+.xc.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac) inset}.xc.on::after{content:'✓';position:absolute;top:10px;right:12px;color:var(--ac);font-weight:700}
+.xcard{background:var(--p2);border-radius:16px;padding:0 14px;margin-bottom:10px}
+.xo{padding:13px 0;border-top:1px solid var(--bd)}.xo.f{border-top:0}.xo .seg{margin:10px 0 0;background:var(--pn)}.xo input[type=range]{width:100%;margin:12px 0 2px}
+.xl{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.xl span{font-size:14.5px}.xl small,.xl output{color:var(--mu);font-size:12.5px}
+.xsw{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14.5px}.xbtns{display:flex;gap:8px;flex-wrap:wrap}.tb:disabled{opacity:.4}
+#sh-x #xinfo{margin:0 0 10px;align-items:center}#sh-x #xd{font-size:24px}#sh-x #xh{display:block;color:var(--mu);font-size:12.5px;line-height:1.4;margin:0 2px 12px;min-height:1.4em}
+#sh-x .xact{position:sticky;z-index:2;bottom:calc(-16px - env(safe-area-inset-bottom,0px));margin:0 -14px calc(-16px - env(safe-area-inset-bottom,0px));padding:14px 14px calc(16px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,transparent,var(--pn) 26%)}
+#sh-x #xgo{position:relative;overflow:hidden;width:100%;padding:15px 22px}#sh-x #xgo b{position:relative;z-index:1;font-weight:600}#sh-x #xpg{position:absolute;inset:0;margin:0;height:auto;border-radius:0;background:none}#sh-x #xpg i{background:rgba(255,255,255,.3);transition:width .12s}
+#xgo{width:100%}
+/* ═══ [SECCIÓN 4 · HERRAMIENTAS · bote, formas, acceso rápido, selección y transformación] ═══ */
+/* ── [GRUPO 4.4 · Selección] ── */
+/* · [SUBGRUPO 4.4.2 · Barra de selección (#sbar, modos y botones)] */
+#sbar{position:absolute;left:50%;bottom:8px;transform:translate(-50%,12px);opacity:0;pointer-events:none;background:var(--pn);border:1px solid var(--bd);border-radius:16px;padding:4px;box-shadow:0 4px 16px #0004;transition:opacity .15s,transform .15s;z-index:3;max-width:calc(100% - 12px)}
+#sbar.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#sbar>div{display:flex;gap:2px}
+#sbm{gap:3px!important;padding:2px 0 5px;margin-bottom:3px;border-bottom:1px solid var(--bd);align-items:stretch}
+.smb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:56px;padding:6px 6px 5px;border:0;border-radius:12px;background:none;color:var(--tx);font:inherit;font-size:10.5px;line-height:1.1;cursor:pointer;white-space:nowrap}.smb .ic{width:21px;height:21px}.smb.on{background:var(--ac);color:var(--act)}.smb:active{transform:scale(.95)}
+#sbm .ib{align-self:center}#sbar .ib:disabled{opacity:.3}#sbar .ib.on,#sbar .ok{background:var(--ac);color:var(--act)}
+/* ═══ [SECCIÓN 7 · ANIMACIÓN Y AUDIO] ═══ */
+/* ── [GRUPO 7.1 · Cuadros y línea de tiempo] ── */
+/* · [SUBGRUPO 7.1.1 · Línea de tiempo y pista de audio] */
+#tl{position:relative}
+#aw{display:none;flex-shrink:0;height:40px;border-radius:12px;overflow:hidden;cursor:pointer;background:var(--pn);border:1px solid var(--bd)}
+#ast{width:100%;height:100%;display:block}
+/* ── [GRUPO 7.2 · Audio y grabación] ── */
+/* · [SUBGRUPO 7.2.1 · Hoja de audio: cabecera, estadísticas, ondas, recorte y grabación] */
+.ah{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.ah h3{margin:0}
+#an{display:inline-flex;align-items:center;gap:6px;max-width:64%;padding:5px 11px;border-radius:99px;background:var(--p2);font-size:12px;color:var(--mu);white-space:nowrap}#an span{overflow:hidden;text-overflow:ellipsis}
+#aemp{text-align:center;padding:4px 2px 2px}.aill{width:176px;height:78px;display:block;margin:2px auto 8px}#aemp p{color:var(--mu);margin:0 0 14px}
+.acta{display:flex;gap:10px}.acta .pri{flex:1}.pri.rec{background:linear-gradient(135deg,#ff5d73,#ff2f5e)}
+#astats{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;margin-bottom:10px}
+#astats>div{background:var(--p2);border-radius:14px;padding:8px 10px}#astats small{display:block;font-size:11px}#astats b{font-size:16px}
+.nud{display:flex;align-items:center;justify-content:space-between;gap:2px}
+.sm2{width:26px;height:26px;border:0;border-radius:8px;background:var(--pn);color:var(--tx);font:700 16px/1 system-ui;cursor:pointer;flex:none}
+#awv{width:100%;height:132px;display:block;border-radius:16px;background:var(--p2);touch-action:none;cursor:grab}
+#ahint{display:block;margin:6px 2px 10px;text-align:center}
+#aov{width:100%;height:116px;display:block;border-radius:16px;background:var(--p2);touch-action:none;cursor:ew-resize}
+#ahint2{display:block;margin:6px 2px 8px;text-align:center}#atabs{margin:2px 0 10px}#atl{display:block;text-align:center;margin:10px 0 0}
+#atr{display:flex;align-items:center;gap:12px;margin:14px 0 12px}
+#apvw{position:relative;width:fit-content;max-width:100%;margin:0 auto 10px}
+#apv{display:block;width:auto;height:auto;max-width:100%;max-height:min(27vh,240px);border-radius:14px;border:1px solid var(--bd);background:#fff}
+#apvl{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);background:#000b;color:#fff;font:600 12px system-ui;padding:3px 10px;border-radius:99px;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#apl{width:56px;height:56px;border-radius:50%;border:0;background:linear-gradient(135deg,color-mix(in srgb,var(--ac) 80%,#fff),var(--ac));color:var(--act);display:grid;place-items:center;box-shadow:0 6px 18px color-mix(in srgb,var(--ac) 40%,transparent);cursor:pointer;flex:none}#apl .ic{width:26px;height:26px}
+#atx{min-width:58px}#at{display:block;font:700 15px ui-monospace,monospace}
+#avl{display:flex;align-items:center;gap:2px;flex:1;min-width:0}#avl input{flex:1;min-width:0}
+#aact{display:flex;gap:8px;flex-wrap:wrap}#amsg{min-height:1.2em;margin:8px 2px 0}
+#arv{display:none;text-align:center;padding:6px 0 4px}
+#sh-a.recing #arv{display:block}#sh-a.recing #aed,#sh-a.recing #aemp,#sh-a.recing #aopt,#sh-a.recing #an{display:none!important}
+#acd{font-size:64px;font-weight:800;min-height:72px;line-height:72px;color:var(--ac)}
+#arb{width:92px;height:92px;border-radius:50%;margin:6px auto 10px;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#ff7a8c,#ff2f5e);color:#fff;animation:pulse 1.4s infinite}#arb .ic{width:38px;height:38px}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #ff2f5e88}70%{box-shadow:0 0 0 22px #ff2f5e00}100%{box-shadow:0 0 0 0 #ff2f5e00}}
+#art{display:block;font:700 30px ui-monospace,monospace}
+#alv{height:10px;border-radius:99px;background:var(--p2);overflow:hidden;margin:14px auto;max-width:280px}#alv i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#facc15,#ef4444)}
+.pri.stop{background:#1f2937;margin-top:4px}
+@media(prefers-reduced-motion:reduce){#arb{animation:none!important}}
+#atk{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:4px}
+.chip.tk{display:flex;align-items:center;gap:6px;max-width:160px}.chip.tk span{overflow:hidden;text-overflow:ellipsis}.dot{width:9px;height:9px;border-radius:50%;flex:none}
+/* ═══ [SECCIÓN 3 · ENTRADA Y VISTA · punteros, zoom, simetría, cuadrícula y atajos] ═══ */
+/* ── [GRUPO 3.4 · Cuadrícula y guías] ── */
+/* · [SUBGRUPO 3.4.1 · Barra de guías (#gbar)] */
+#gbar{position:absolute;left:50%;bottom:8px;transform:translate(-50%,12px);opacity:0;pointer-events:none;display:flex;gap:6px;background:var(--pn);border:1px solid var(--bd);border-radius:16px;padding:4px;box-shadow:0 4px 16px #0004;transition:opacity .15s,transform .15s;z-index:3}
+#gbar.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}#gbar .ok{background:var(--ac);color:var(--act)}
+#g_n{text-transform:none;letter-spacing:0}
+/* ═══ [SECCIÓN 9 · PROYECTOS · nuevo lienzo, guardado, inicio, exportar e importar] ═══ */
+/* ── [GRUPO 9.5 · Importación de imágenes] ── */
+/* · [SUBGRUPO 9.5.1 · Vista previa de importación] */
+#ipv{display:block;margin:6px auto 4px;max-width:100%;border-radius:12px;border:1px solid var(--bd);background:var(--p2)}
+#iinfo{display:block;text-align:center;margin:2px 0 8px}
+/* ═══ [SECCIÓN 7 · ANIMACIÓN Y AUDIO] ═══ */
+/* ── [GRUPO 7.2 · Audio y grabación] ── */
+/* · [SUBGRUPO 7.2.2 · Audio: recorte previo a añadir (#atrim, #ptp)] */
+#atrim{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0}
+#atrim>div{background:var(--p2);border-radius:14px;padding:8px 10px}#atrim small{display:block;font-size:11px}#atrim b{font-size:15px}#atrim .tb{justify-content:center;text-align:center}
+#ptt{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}#ptt small{flex:none}#ptt b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+#ptw{width:100%;height:112px;display:block;border-radius:16px;background:var(--p2);touch-action:none;cursor:ew-resize}
+#pth,#ptl{display:block;margin:6px 2px 8px;text-align:center}
+#ptg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 6px}
+#ptg>div{background:var(--p2);border-radius:14px;padding:8px 10px}#ptg small{display:block;font-size:11px}#ptg b{font-size:15px}
+#pta{align-items:center}#pta .tb{justify-content:center;white-space:nowrap}
+#sh-a.recing #ptp{display:none!important}
+/* ═══ [SECCIÓN 1 · NÚCLEO · tema, estado, render, historial y arranque] ═══ */
+/* ── [GRUPO 1.1 · Tema, acento, piel visual y Cristal] ── */
+/* · [SUBGRUPO 1.1.2 · Piel visual: acabado de barras, chips, hojas, deslizadores e interruptores] */
+/* ===== piel visual: solo apariencia, usa los colores y temas existentes ===== */
+:root{--gl:linear-gradient(180deg,#ffffff26,#ffffff00 60%)}
+body{-webkit-font-smoothing:antialiased}
+*{scrollbar-width:thin;scrollbar-color:var(--bd) transparent}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+:root .bar,:root #vw,:root #cfm,:root #sbar,:root #gbar,:root #mset,:root .qb,:root .sm{background:var(--gl),var(--pn);box-shadow:0 1px 0 #ffffff14 inset,0 10px 24px -12px #000b}
+:root .bar{border-radius:20px}
+:root #vw .sm{background:none;box-shadow:none}
+:root .chip,:root .tb,:root .tgl,:root .shb,:root .bgv,:root .bgc button,:root .tca,:root .stp button,:root .bm{box-shadow:0 1px 0 #ffffff12 inset}
+:root .seg,:root .bgtb{background:linear-gradient(#0000002e,#0000002e),var(--p2);box-shadow:0 1px 3px #0005 inset;padding:4px}
+:root .seg button,:root .bgtb button{font-weight:600;transition:background-color .15s,color .15s}
+:root .ib.on,:root .chip.on,:root .tb.on,:root .seg button.on,:root .tgl.on,:root .shb.on,:root .bgc button.on,:root .bgtb button.on,:root .qb.on,:root .sm.on,:root #vw .sm.on,:root #sbar .ib.on,:root #sbar .ok,:root #cfm .ok,:root #gbar .ok,:root #lmg.on,:root .pri:not(.rec):not(.stop),:root #new,:root .bpb{background-image:var(--gl);box-shadow:0 1px 0 #ffffff33 inset,0 4px 12px -4px var(--ac)}
+:root .chip,:root .tb,:root .tgl,:root .shb,:root .bgc button,:root .pri,:root #new,:root .bpb,:root .seg button,:root .bm,:root .card{transition:transform .1s,background-color .15s,box-shadow .15s}
+:root .chip:active,:root .tb:active,:root .tgl:active,:root .shb:active,:root .bgc button:active,:root .pri:active,:root #new:active,:root .bpb:active,:root .bm:active{transform:scale(.97)}
+:root input[type=number],:root select,:root #nm,:root .ln,:root #hex,:root #pname,:root .bgs input,:root .bps input,:root .bpe input{border-radius:12px;box-shadow:0 1px 2px #0003 inset;transition:border-color .15s,box-shadow .15s}
+:root input[type=number]:focus,:root select:focus,:root #nm:focus,:root .ln:focus,:root #hex:focus,:root #pname:focus,:root .bgs input:focus,:root .bps input:focus,:root .bpe input:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
+:root input[type=number]:focus,:root select:focus,:root #nm:focus,:root .ln:focus,:root #hex:focus,:root #pname:focus,:root .bgs input:focus,:root .bps input:focus,:root .bpe input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 30%,transparent)}
+@supports selector(::-webkit-slider-thumb){
+:root input[type=range]{-webkit-appearance:none;appearance:none;background:none;height:28px;margin:0;cursor:pointer}
+:root .cr input[type=range]{height:26px}
+:root .sh input[type=range]{background:repeating-linear-gradient(90deg,#8b93a755 0 1px,#0000 1px calc(10% - .1px)) 12px 100%/calc(100% - 24px) 5px no-repeat,linear-gradient(#8b93a755,#8b93a755) calc(100% - 12px) 100%/1px 5px no-repeat}
+input[type=range]:not(#hue)::-webkit-slider-runnable-track{height:8px;border-radius:99px;background:linear-gradient(var(--ac),var(--ac)) 0/var(--p,0%) 100% no-repeat,linear-gradient(#0000003d,#0000003d),var(--bd);box-shadow:0 1px 3px #0005 inset}
+input[type=range]:not(#hue)::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-8px;box-sizing:border-box;border-radius:50%;background:#fff;border:6px solid var(--ac);box-shadow:0 2px 6px #0006;transition:transform .12s,box-shadow .12s}
+input[type=range]:not(#hue):active::-webkit-slider-thumb{transform:scale(1.12);box-shadow:0 0 0 8px #7c5cff33,0 2px 6px #0006}
+input[type=range]:not(#hue):active::-webkit-slider-thumb{box-shadow:0 0 0 8px color-mix(in srgb,var(--ac) 28%,transparent),0 2px 6px #0006}
+}
+:root .swt{width:50px;height:30px;background:linear-gradient(#0000003a,#0000003a),var(--bd);box-shadow:0 1px 3px #0006 inset}
+:root .swt::after{top:3px;left:3px;width:24px;height:24px;background:linear-gradient(#fff,#e6e9f3);box-shadow:0 2px 5px #0007;transition:transform .2s cubic-bezier(.3,1.5,.5,1)}
+:root .swt:checked{background:var(--gl),var(--ac);box-shadow:0 1px 2px #0004 inset,0 0 12px -3px var(--ac)}
+:root .swt:checked::after{left:3px;transform:translateX(20px)}
+:root .sh{border-radius:26px 26px 0 0;box-shadow:0 1px 0 #ffffff14 inset,0 -16px 50px #0007}
+:root .sh.on::before{content:"";display:block;width:40px;height:4px;border-radius:99px;background:var(--bd);margin:-4px auto 12px}
+:root .sh h3{font-size:18px;font-weight:700;letter-spacing:-.01em}
+:root .tgh,:root .sh h4{text-transform:none;letter-spacing:0;font-size:13px;font-weight:700}
+:root .tgh{color:var(--tx)}
+:root .tgh b::before{content:"";display:inline-block;width:4px;height:14px;border-radius:3px;background:var(--ac);margin-right:9px;vertical-align:-2px}
+:root .tl,:root .cd{box-shadow:0 1px 0 #ffffff0d inset;border:1px solid #ffffff08}
+:root .tlh output{background:#0000002a;padding:2px 9px;border-radius:99px;font-size:12px}
+:root .ly.sel{box-shadow:inset 3px 0 0 var(--ac)}
+:root .fr{border-radius:12px}
+:root .fr.sel{box-shadow:0 0 0 2px var(--ac),0 6px 14px -6px var(--ac)}
+:root .stage{background:radial-gradient(#8b93a722 1px,#0000 1.3px) 0 0/20px 20px}
+:root #cv{box-shadow:0 0 0 1px #0003,0 14px 44px -10px #000a}
+:root #menu{background:radial-gradient(90% 42% at 50% -8%,color-mix(in srgb,var(--ac) var(--gw,0%),transparent),transparent),var(--bg)}
+:root #menu h1{font-size:32px;font-weight:800;letter-spacing:-.02em}
+:root .card{box-shadow:0 1px 0 #ffffff10 inset,0 12px 26px -16px #000b}
+:root .card:active{transform:scale(.98)}
+:root #tst{border-radius:14px;font-weight:600;box-shadow:0 8px 24px -8px #000a}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+/* ═══ [SECCIÓN 9 · PROYECTOS · nuevo lienzo, guardado, inicio, exportar e importar] ═══ */
+/* ── [GRUPO 9.3 · Inicio y galería] ── */
+/* · [SUBGRUPO 9.3.2 · Modo Dibujo y Animación, selector de inicio y lista] */
+body.dm .anm{display:none!important}
+#mhint{margin:-6px 0 14px;color:var(--mu);font-size:13px}
+#mode{position:relative;height:clamp(180px,32vh,250px);max-width:560px;margin:0 auto 24px;border-radius:28px;overflow:hidden;box-shadow:0 18px 40px -18px #000c}
+.mp{position:absolute;inset:0;border:0;margin:0;color:#fff;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:3px;padding:18px 20px;box-sizing:border-box;transition:filter .15s}
+.mp:active{filter:brightness(1.15)}.mp .ic{width:44px;height:44px;stroke-width:1.5;margin-bottom:auto}.mp b{font-size:26px;letter-spacing:-.01em}.mp small{color:#ffffffd0;font-size:12px}
+.mp.md{background:radial-gradient(130% 100% at 0 0,#62b4ff,#1d4ed8 72%);clip-path:polygon(0 0,55% 0,45% 100%,0 100%);align-items:flex-start;text-align:left;padding-right:50%}
+.mp.ma{background:radial-gradient(130% 100% at 100% 0,#ff8fcf,#6d3df0 72%);clip-path:polygon(57% 0,100% 0,100% 100%,47% 100%);align-items:flex-end;text-align:right;padding-left:50%}
+#ncs{display:none}#ncs.on{display:block}.ncr{display:flex;align-items:flex-end;gap:10px;margin-bottom:10px}.ncr label{flex:1;min-width:0;font-size:12px;color:var(--mu)}.ncr input{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:600 16px ui-monospace,monospace}#ncp{margin-bottom:4px}
+#qs{display:block;width:100%;max-width:760px;box-sizing:border-box;margin:14px auto 0;padding:11px 14px;border-radius:14px;border:1px solid var(--bd);background:var(--pn);color:var(--tx);font:inherit}
+#list .tabs{grid-column:1/-1;display:flex;align-items:baseline;gap:8px;margin:12px 2px 2px;text-align:left}#list .tabs i{color:var(--mu);font-style:normal;font-size:22px}#list .tabs button{border:0;border-bottom:3px solid transparent;background:none;color:var(--mu);font:inherit;font-size:20px;font-weight:600;padding:6px 4px;cursor:pointer}#list .tabs button.on{color:var(--tx);border-bottom-color:var(--ac)}#list .tabs small{margin-left:6px;font-size:14px;font-weight:400}
+#list .emp{grid-column:1/-1;margin:0 2px;color:var(--mu);font-size:14px;text-align:left}
+/* ═══ [SECCIÓN 3 · ENTRADA Y VISTA · punteros, zoom, simetría, cuadrícula y atajos] ═══ */
+/* ── [GRUPO 3.2 · Simetría y reglas guía] ── */
+/* · [SUBGRUPO 3.2.1 · Panel de simetría y reglas (#gp)] */
+#gp{position:fixed;top:calc(54px + env(safe-area-inset-top,0px));right:8px;width:min(300px,calc(100vw - 16px));box-sizing:border-box;z-index:8;display:none;background:var(--pn);border:1px solid var(--bd);border-radius:16px;padding:10px 12px;box-shadow:0 8px 24px #0006;font-size:14px}#gp.on{display:block}
+#gp h5{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px;font-size:15px}
+#gp label{display:flex;align-items:center;gap:8px;margin:8px 0}#gp label span{min-width:74px;color:var(--mu)}#gp input[type=range]{flex:1;min-width:0}
+#gp .seg{margin:6px 0}#gp .seg button{padding:8px 1px;font-size:11px}
+#gp .x{border:0;background:var(--p2);color:var(--tx);border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit}#gp .x.on{background:var(--ac);color:var(--act)}
+#gp .pgl{color:var(--mu);font-size:12px;margin:12px 2px 2px}#gp .pgh{color:var(--mu);font-size:12px;line-height:1.35;margin:4px 2px 8px}#gpp .x{margin:4px 6px 0 0}
+#gp{transition:opacity .15s}#gp.fade{opacity:.25}#gp.min #gps,#gp.min #gpr,#gp.min #gpp{display:none!important}#gp.min h5{margin:0}#gp h5{touch-action:none;cursor:grab}#gp #gpm{margin-left:auto;margin-right:6px;min-width:36px}
+.ov.mid{align-items:center;padding:16px;box-sizing:border-box}.ov.mid #sh-pm{border-radius:22px;padding:20px 16px}.ov.mid #sh-pm.on::before{display:none}#sh-pm h3{text-align:center;margin:0 0 16px}#pmc{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.pmk{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;padding:26px 10px 16px;border:1.5px solid var(--bd);border-radius:18px;background:var(--p2);color:var(--tx);font:inherit;text-align:center;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.pmk:active{border-color:var(--ac)}.pmk .ic,.pmk .pmx{width:40px;height:40px;color:var(--ac);flex:none}.pmk b{font-size:16px}.pmk span{font-size:12px;line-height:1.35;color:var(--mu)}.pmk em{position:absolute;top:8px;right:8px;font:700 10px/1 system-ui;padding:3px 7px;border-radius:99px;background:var(--ac);color:var(--act)}#stg{touch-action:none}body.px #cv{image-rendering:pixelated}body:not(.px) .xpx,body.px .xn{display:none!important}body.px #xs button{min-width:0;padding:10px 2px}</style><style>/* ═══ [SECCIÓN 8 · AJUSTES Y CONTROLES · hojas de ajustes, HUD y paleta rápida] ═══ *//* ── [GRUPO 8.3 · HUD de controles] ── *//* · [SUBGRUPO 8.3.2 · Precisión de deslizadores y overlay centrado] */.pmb{width:30px;height:30px;font-size:18px;line-height:1;padding:0;flex:none;display:grid;place-items:center;border-radius:10px}
+body.nopm .pmh{display:none!important}
+.pmw{display:flex;align-items:center;gap:4px}.tl.tls{gap:2px;padding:8px 12px 6px}.tl .pmw .pmb{width:32px;height:32px;font-size:20px}.tl .pmw input[type=range]{height:26px}.pmw input[type=range]{flex:1;min-width:0;width:auto}
+.pme{width:64px;box-sizing:border-box;background:var(--p2);color:var(--tx);border:1px solid var(--ac);border-radius:8px;padding:4px 6px;font:inherit;font-size:13px;text-align:right}
+output.pmo{cursor:text;text-decoration:underline dotted;text-underline-offset:3px}
+/* ═══ [SECCIÓN 4 · HERRAMIENTAS · bote, formas, acceso rápido, selección y transformación] ═══ */
+/* ── [GRUPO 4.5 · Transformación] ── */
+/* · [SUBGRUPO 4.5.1 · Panel Transformar (#sb1, #tfm, #tfa)] */
+#sb1{flex-direction:column;align-items:stretch;gap:4px;width:min(94vw,420px)}
+#tfm,.tfax{display:flex;gap:3px;align-items:center}#tfm{background:var(--p2);border-radius:12px;padding:3px}
+#tfm button,.tfax button{flex:1;border:0;background:none;color:var(--tx);padding:7px 4px;border-radius:9px;font:inherit;font-size:12px;cursor:pointer}
+#tfm button.on,.tfax button.on{background:var(--ac);color:var(--act)}#tfm button:disabled{opacity:.4}
+.tfax{font-size:12px;color:var(--mu)}.tfax span{padding:0 6px}
+.tfr{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu)}.tfr>b{width:42px;font-weight:600}.tfr input[type=range]{flex:1;min-width:0}.tfr output{min-width:50px;text-align:right;color:var(--tx)}
+#tfa{display:flex;gap:6px;justify-content:center}</style><style>#dsel{position:absolute;left:50%;top:8px;transform:translateX(-50%);display:none;align-items:center;gap:6px;z-index:4;background:var(--ac);color:var(--act);border:0;border-radius:99px;padding:9px 16px;font:inherit;font-size:13px;font-weight:600;box-shadow:0 4px 16px #0006;cursor:pointer}#dsel.on{display:flex}#dsel .ic{width:16px;height:16px}#dsel:active{transform:translateX(-50%) scale(.95)}</style><style>.cw{display:flex;gap:14px;align-items:center;margin:6px 0 10px}.cwd{position:relative;flex:none;width:136px;height:136px;touch-action:none}
+/* ═══ [SECCIÓN 5 · COLOR · selector, paletas y cuentagotas] ═══ */
+/* ── [GRUPO 5.1 · Selector de color propio] ── */
+/* · [SUBGRUPO 5.1.1 · Rueda de color (cw)] */
+.cwb{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#fff,#fff0 70%),conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);filter:brightness(var(--cv,1));box-shadow:0 0 0 1px var(--bd),0 2px 8px #0004}
+.cwk{position:absolute;width:20px;height:20px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #0007,0 2px 6px #0006;transform:translate(-50%,-50%);pointer-events:none}
+.cwr{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}.cwr .tl{margin:0}.cwp{padding:8px 10px;border-radius:12px;background:var(--ac);color:var(--act);font:600 13px ui-monospace,monospace;text-transform:uppercase;text-align:center}
+.cwq{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cwq .sw{width:26px;height:26px}</style><style>
+/* ═══ [SECCIÓN 8 · AJUSTES Y CONTROLES · hojas de ajustes, HUD y paleta rápida] ═══ */
+/* ── [GRUPO 8.3 · HUD de controles] ── */
+/* · [SUBGRUPO 8.3.3 · HUD responsivo universal] */
+/* ===== HUD RESPONSIVO UNIVERSAL =====
+   REGLA (presente y futuro): cualquier control, botón, slider o HUD nuevo debe respetar esta adaptación a CUALQUIER pantalla y
+   partirse en filas automáticamente (flex-wrap + min-width:0 + flex-basis) ANTES de comprimirse o encimarse. Prohibido fijar anchos
+   rígidos que desborden. Vertical + interfaz Normal/Compacta ⇒ filas apiladas (data-ui en <html>); en Micro/Mínima o con ancho de sobra
+   conviven en una fila. --cgmin = ancho cómodo de un control completo (slider + −/+ + número + unidad). */
+:root{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);--cgmin:216px}
+body.nopm{--cgmin:150px}
+.bar.ctl,.bar.even,.bar.anm{flex-wrap:wrap;min-width:0}
+.bar.even .ib,.bar.anm .ib{flex:0 1 40px;min-width:30px}
+#cgs{flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+#cgs .cg{flex:1 1 var(--cgmin);min-width:0}
+.chd{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:18px}
+.chd .cl{min-width:0;margin:0 0 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr{flex-wrap:wrap;row-gap:2px}
+.cr input[type=range]{flex:1 1 64px;min-width:64px}
+.dkb{flex:none;width:28px;height:24px;margin:-3px 0;padding:0;border:0;border-radius:8px;background:none;color:var(--mu);display:grid;place-items:center;cursor:pointer}
+.dkb:hover{background:var(--p2)}.dkb svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dkc{display:none;min-height:36px;max-width:100%;padding:4px 12px;border:1px solid var(--bd);border-radius:12px;background:var(--p2);color:var(--tx);font:600 12px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.dkb:focus-visible,.dkc:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+#cgs .cg.dk{flex:0 0 auto}.cg.dk .chd,.cg.dk .cr{display:none}.cg.dk .dkc{display:block}
+@media (orientation:portrait){html[data-ui=normal] #cgs .cg,html[data-ui=compacta] #cgs .cg{flex-basis:100%}
+html[data-ui=normal] #cgs .cg.dk,html[data-ui=compacta] #cgs .cg.dk{flex:0 0 auto}}
+@media (max-height:480px){.ctl{padding:3px 8px}.cr input[type=range]{height:22px}}
+@media (max-width:300px){.cr small{display:none}.pmb{width:26px}}
+</style><style>
+/* ═══ [SECCIÓN 9 · PROYECTOS · nuevo lienzo, guardado, inicio, exportar e importar] ═══ */
+/* ── [GRUPO 9.1 · Nuevo lienzo y fondo] ── */
+/* · [SUBGRUPO 9.1.1 · Crear lienzo (#sh-n): forma, tamaños y fondo] */
+/* ===== CREAR LIENZO (hoja #sh-n) =====
+   Rejilla simétrica: Forma 2×2 → 4×1 · Tamaño rápido 3+2 → 5×1 (Personalizado 2×4 → 4×2) · Fondo 6×2 · pie fijo con «Crear».
+   Cada rejilla llena filas completas: NUNCA dejar una ficha suelta al final; si añades opciones, mantén un total que reparta parejo.
+   Se adapta al ancho de la hoja (container queries); sin soporte queda la versión estrecha, que también funciona. */
+#sh-n{container-type:inline-size;padding-bottom:0;max-height:88vh;max-height:88dvh}
+#sh-n .nsec{margin:0 0 14px}#sh-n h4{margin:0 0 8px}
+.nshape{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.nshape button{display:flex;align-items:center;gap:10px;min-width:0;min-height:48px;padding:6px 12px;border:1px solid var(--bd);border-radius:14px;background:var(--p2);color:var(--tx);font:600 13px/1.2 system-ui,sans-serif;text-align:left;cursor:pointer}
+.nshape button.on{background:var(--ac);border-color:var(--ac);color:var(--act)}
+.shi{flex:none;width:28px;height:28px;display:grid;place-items:center}
+.shi::before{content:"";display:block;box-sizing:border-box;border:2px solid currentColor;border-radius:3px}
+.shi.h::before{width:26px;height:15px}.shi.v::before{width:15px;height:26px}.shi.q::before{width:20px;height:20px}.shi.x::before{width:24px;height:18px;border-style:dashed}
+#nres,#ncp{display:grid;gap:8px}
+#ncat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin-bottom:10px}#ncat button{min-width:0;padding:10px 6px;font-size:13px;white-space:nowrap}
+#npr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#npr.off{display:none}
+#npr .chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:68px;padding:8px 4px}#npr .chip b{font-size:13px}#npr .chip small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#npr .ri{height:26px;display:flex;align-items:center;justify-content:center}#npr .ri i{display:block;border:2px solid currentColor;border-radius:3px;opacity:.8}
+#sh-n #nres.n3{grid-template-columns:repeat(3,minmax(0,1fr))}#sh-n #nres.n3 .chip,#sh-n #nres.n3 .chip:nth-child(n+4){grid-column:auto}
+/* ═══ [SECCIÓN 2 · PINCELES Y MOTOR DE TRAZO] ═══ */
+/* ── [GRUPO 2.6 · Pinceles propios (UB)] ── */
+/* · [SUBGRUPO 2.6.1 · Creador de pincel propio (#cpo y clases ub)] */
+#cpo .ubh{margin:0;font-size:18px}#cpo .ubr{display:flex;gap:12px;align-items:center}#cpo .ubp{width:96px;height:96px;border-radius:12px;flex:none}#cpo .ubc{flex:1;min-width:0;display:grid;gap:8px}
+#cpo .ubb{display:block;text-align:center;padding:10px 8px;border-radius:12px;border:1px solid var(--bd,#444);background:none;color:inherit;font:600 14px system-ui;cursor:pointer;box-sizing:border-box}
+#cpo .ubi{display:flex;align-items:center;gap:8px;font-size:14px}#cpo .ubi input{width:20px;height:20px;accent-color:var(--ac)}
+#cpo .ubh2{font-size:12px;opacity:.7}#cpo .ubg{display:grid;gap:6px;max-height:26vh;overflow:auto;font-size:13px}#cpo .ubit{display:flex;align-items:center;gap:10px}#cpo .ubit img{width:36px;height:36px;border-radius:8px;background:#cfd2dc;flex:none}#cpo .ubit span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cpo .ubit button{width:34px;height:34px;border:0;border-radius:10px;background:#fff1;color:inherit;font-size:20px;line-height:1}#cpo .cpk:disabled{opacity:.4}
+#cpo .cps.ubs{display:flex;flex-direction:column;gap:10px;overflow:hidden;max-height:94vh;max-height:94dvh}
+#cpo .ubsc{display:grid;gap:12px;align-content:start;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px}
+#cpo .ubp{width:112px;height:112px}
+#cpo .ubt{display:grid;gap:10px;padding:10px 12px;border-radius:14px;background:#ffffff0d;border:1px solid var(--bd,#444)}
+#cpo .ubtr{display:flex;align-items:center;gap:12px;cursor:pointer}#cpo .ubtr>span{flex:1;min-width:0;display:grid;gap:2px}#cpo .ubtr b{font-size:14px;line-height:1.25}#cpo .ubtr small{font-size:12px;opacity:.7;line-height:1.3}
+#cpo .ubd{display:grid;gap:4px;font-size:13px}#cpo .ubd[hidden]{display:none}
+#cpo .ubrg{display:flex;align-items:center;gap:8px}#cpo .ubrg input[type=range]{flex:1;min-width:0}#cpo .ubrg output{min-width:42px;text-align:right;font-weight:700}
+#cpo .ubo{display:grid;gap:6px}#cpo .ubo small{font-size:12px;opacity:.7}
+#cpo .ubch{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}#cpo .ubch canvas{width:100%;height:auto;aspect-ratio:1;border-radius:10px;display:block}
+#cpo .ubft{display:grid;gap:10px;flex:none}
+#cpo .cpx.ubn{font:600 15px system-ui;text-transform:none;letter-spacing:0}
+#cpo .ubsc .ubg{max-height:none;overflow:visible}#cpo .ubit canvas{width:40px;height:40px;border-radius:8px;flex:none}
+.bgub{display:block;width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 12px;border:1px dashed var(--ac);border-radius:12px;background:none;color:var(--ac);font:600 14px system-ui;cursor:pointer}
+/* ═══ [SECCIÓN 9 · PROYECTOS · nuevo lienzo, guardado, inicio, exportar e importar] ═══ */
+/* ── [GRUPO 9.1 · Nuevo lienzo y fondo] ── */
+/* · [SUBGRUPO 9.1.2 · Crear lienzo: resoluciones, medidas, fondo y pie fijo] */
+#nres{grid-template-columns:repeat(6,minmax(0,1fr))}
+#nres .chip{grid-column:span 2}#nres .chip:nth-child(n+4){grid-column:span 3}
+#nres .chip,#ncp .chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;min-height:48px;padding:6px 4px;border-radius:14px;white-space:normal;text-align:center}
+#nres .chip{font-weight:600}
+#ncp{grid-template-columns:repeat(2,minmax(0,1fr))}
+#ncp .chip{min-height:42px;font-size:12.5px;font-variant-numeric:tabular-nums}
+.ncr{display:grid;grid-template-columns:minmax(0,1fr) 46px minmax(0,1fr);align-items:end;gap:8px;margin-bottom:10px}
+.ncr input{min-height:46px;text-align:center}
+#ncx{width:46px;height:46px;border:1px solid var(--bd);background:var(--p2);border-radius:12px}
+.nwn{margin:8px 2px 0;font-size:12px;line-height:1.35;color:#ef4444}
+#bgt{margin-bottom:10px}#bgt button{min-height:44px}
+#bgo:empty{display:none}
+#bgo .sws{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+#bgo .sw,#bgo input[type=color]{width:100%;height:auto;min-width:0;aspect-ratio:1}
+#bgo input[type=color]{padding:0;border:2px solid var(--bd);border-radius:10px;background:none;cursor:pointer}
+.nimg{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;box-sizing:border-box;border-radius:14px;cursor:pointer}
+.nft{position:sticky;bottom:0;z-index:2;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;margin:0 -14px;padding:10px 14px calc(12px + env(safe-area-inset-bottom,0px));background:var(--pn);border-top:1px solid var(--bd)}
+.nth{width:76px;height:52px;display:grid;place-items:center}
+.nth #bgp{margin:0;width:auto;height:auto;max-width:100%;max-height:100%;border-radius:6px;box-shadow:0 1px 4px #0005}
+.nin{min-width:0;display:grid;gap:2px}
+.nft #ndim{display:block;margin:0;color:var(--tx);font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nst{display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.2;color:var(--mu)}
+.nst::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--nc,#22c55e)}
+.nst[data-l="1"]{--nc:#f59e0b}.nst[data-l="2"],.nst[data-l="3"]{--nc:#ef4444}
+.nft .pri{width:auto;min-width:92px;min-height:48px}
+.nshape button:focus-visible,#nres .chip:focus-visible,#ncp .chip:focus-visible,#bgt button:focus-visible,.nimg:focus-within{outline:2px solid var(--ac);outline-offset:2px}
+@container (min-width:320px){#ncp{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (min-width:420px){.nshape{grid-template-columns:repeat(4,minmax(0,1fr))}.nshape button{flex-direction:column;justify-content:center;gap:4px;padding:8px 4px;text-align:center}}
+@container (min-width:440px){#nres{grid-template-columns:repeat(5,minmax(0,1fr))}#nres .chip,#nres .chip:nth-child(n+4){grid-column:auto}}
+@media (max-width:340px){.nth{width:56px;height:40px}}
+/* · [SUBGRUPO 9.1.6 · Lienzo desde imagen y Redimensionar píxeles (#sh-z)] */
+/* Desde imagen: Formato y Resolución se ocultan y se bloquean (el tamaño sale de la imagen). Redimensionar: hoja propia con el mismo lenguaje visual que Crear lienzo. */
+#sh-n [hidden],#sh-z [hidden]{display:none!important}
+#nimn{margin:10px 2px 0;font-size:12.5px;line-height:1.4;color:var(--mu)}#nimn b{color:var(--tx);font-variant-numeric:tabular-nums}
+.nimg[aria-busy=true]{opacity:.6;pointer-events:none}
+#sh-z h3{margin:0 0 4px}#rzcur{margin:2px 2px 10px}
+#rzp{display:block;margin:6px auto 12px;max-width:100%;border-radius:12px;border:1px solid var(--bd);background:var(--p2)}
+#rzl{width:46px;height:46px;display:grid;place-items:center;color:var(--ac);transition:opacity .15s}#rzl.free{opacity:.3}
+#sh-z .rw{border-bottom:0;padding:6px 0}#rzn{margin:2px 2px 8px;line-height:1.4}
+#rzst{margin:6px 2px 12px}#rzgo{width:100%;min-height:48px}
+.rzmore{display:flex;gap:8px;margin-top:12px}.rzmore .tb{flex:1;min-width:0}
+@media (max-height:420px){.nth{display:none}.nft{padding-top:6px}}
+</style><style>/* ═══ [SECCIÓN 8 · AJUSTES Y CONTROLES · hojas de ajustes, HUD y paleta rápida] ═══ *//* ── [GRUPO 8.2 · Ajustes generales] ── *//* · [SUBGRUPO 8.2.1 · Ajustes unificados, transformar compacto e interruptor de guías] *//* ajustes unificados · transformar compacto · interruptor de guías */
+#sh-s>h3{margin:2px 0 8px}
+#sh-s .cd,#sh-s .tg,#sh-h .tg{background:var(--p2);border-radius:16px;padding:4px 16px 12px;margin-bottom:12px}
+#sh-s .tg.closed,#sh-h .tg.closed{padding-bottom:4px}
+#sh-s .tgh,#sh-h .tgh{border-top:0;padding:12px 0 8px}#sh-s .tgb,#sh-h .tgb{padding-bottom:0}#sh-s .tg .tl,#sh-h .tg .tl{background:var(--pn)}
+#sh-s .cd h4{margin:12px 0 4px;font-size:14px}
+#sh-s .cd h4::before{content:"";display:inline-block;width:4px;height:14px;border-radius:3px;background:var(--ac);margin-right:9px;vertical-align:-2px}
+#sh-s .rw,#sh-h .rw{flex-wrap:wrap;row-gap:6px;padding:10px 0}#sh-s .rr{flex:1 1 210px}
+#sh-s .hint,#sh-h .tin{line-height:1.4}
+#sb1{gap:2px}#sb1 #tfs{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+#sb1 .tfr{font-size:11px}#sb1 .tfr>b{width:36px}#sb1 .tfr output{min-width:38px;font-size:11px}
+#sb1.min #tfm,#sb1.min .tfax,#sb1.min #tfs,#sb1.min #tfp{display:none}#sb1:not([data-m=move]) .tfax,#sb1:not([data-m=move]) #tfs{display:none}#tfp{display:none;gap:4px;grid-template-columns:minmax(0,1fr)}#sb1[data-m=persp]:not(.min) #tfp{display:grid}#tfp .seg{display:flex;gap:3px;background:var(--p2);border-radius:10px;padding:3px}#tfp .seg button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;border:0;background:none;color:var(--tx);padding:7px 2px;border-radius:8px;font-size:12px;white-space:nowrap}#tfp .seg button.on{background:var(--ac);color:var(--act)}#tfp .tfo{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--tx)}#tfp .tfo input{accent-color:var(--ac);width:20px;height:20px}#tfp .tfg{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}#sb1 #tfp .tfr>b{width:62px;white-space:nowrap}
+#tb_c{font-size:20px;line-height:1;transition:transform .15s}#sb1.min #tb_c{transform:rotate(180deg)}
+#sbar:has(#sb1 input:active){opacity:.3}
+#gp .gon{display:flex;align-items:center;gap:10px;margin:8px 0;padding:10px 12px;border-radius:14px;border:2px solid var(--bd);background:var(--p2);cursor:pointer}
+#gp .gon:has(.swt:checked){border-color:var(--ac)}
+#gp .gon span{order:1;flex:1;min-width:0;color:var(--tx);font-weight:700;font-size:15px}
+#gp .gon b{order:2;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--bd);color:var(--mu)}#gp .gon b::after{content:"Desactivada"}
+#gp .gon .swt:checked+b{background:var(--ac);color:var(--act)}#gp .gon .swt:checked+b::after{content:"Activa"}
+#gp .gon .swt{order:3;width:60px;height:34px;flex:none;margin:0}#gp .gon .swt::after{width:28px;height:28px}#gp .gon .swt:checked::after{transform:translateX(26px)}
+</style><style>/* ── [GRUPO 8.4 · Paleta rápida sobre el lienzo] ── *//* · [SUBGRUPO 8.4.1 · Paleta rápida (#qp)] */#qp{position:absolute;left:6px;bottom:6px;z-index:2;zoom:var(--ui,.85);display:flex;flex-direction:column-reverse;gap:5px;padding:5px 6px;background:var(--pn);border:1px solid var(--bd);border-radius:14px;box-shadow:0 2px 8px #0003;max-width:calc((100% - 12px)/var(--ui,.85));max-height:calc((100% - 64px)/var(--ui,.85));overflow:auto;transition:opacity .15s}
+#qp:empty{display:none}#qp.off{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s,visibility 0s .15s}
+.qpr{display:flex;gap:6px;align-items:center}
+.qs{width:26px;height:26px;border-radius:50%;border:2px solid var(--bd);padding:0;flex:none;cursor:pointer;box-sizing:border-box}
+.qs.on{border-color:var(--pn);box-shadow:0 0 0 2px var(--ac)}
+.qx{width:26px;height:26px;border:0;background:none;color:var(--tx);display:grid;place-items:center;padding:0;flex:none;cursor:pointer}
+.qx .ic{width:18px;height:18px;transition:transform .15s}.qx.on .ic{transform:rotate(180deg)}
+/* ═══ [SECCIÓN 6 · CAPAS] ═══ */
+/* ── [GRUPO 6.3 · Reordenar capas] ── */
+/* · [SUBGRUPO 6.3.1 · Reordenar capas (asa y arrastre)] */
+.ly{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ly .dh{flex:none;width:28px;align-self:stretch;display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;color:var(--mu);touch-action:none;cursor:grab}
+:root .ly.lyg{z-index:6;box-shadow:0 10px 24px rgba(0,0,0,.45);opacity:.96;cursor:grabbing}
+:root .ly.dtp{box-shadow:inset 0 4px 0 var(--ac)}:root .ly.dbt{box-shadow:inset 0 -4px 0 var(--ac)}
 
-      # ▼▼▼ PASO ÍCONO (reutilizable): solo necesita android/app/src/main/res y el archivo $ICON_SRC ▼▼▼
-      - name: Generar los íconos de Android desde ${{ env.ICON_SRC }}
-        run: |
-          set -euo pipefail
-          RES=android/app/src/main/res
-          if [ ! -f "$ICON_SRC" ]; then echo "::warning::Sin $ICON_SRC: se deja el ícono por defecto"; exit 0; fi
-          if ! command -v convert >/dev/null 2>&1 && ! command -v magick >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
-          fi
-          IM=$(command -v magick || command -v convert)
-          T=$(mktemp -d)
+/* ═══ [SECCIÓN 8 · AJUSTES Y CONTROLES · hojas de ajustes, HUD y paleta rápida] ═══ */
+/* ── [GRUPO 8.3 · HUD de controles] ── */
+/* · [SUBGRUPO 8.3.4 · HUD del pincel: controles rápidos] */
+/* HUD del pincel: controles rápidos opcionales, con altura controlada */
+#cgs .cg[hidden]{display:none!important}
+#cgs{max-height:min(34vh,230px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:2px}
+.cqs{display:flex;gap:4px;min-width:0}.cqs button{flex:1;min-width:0;border:1px solid var(--bd);background:var(--p2);color:var(--tx);border-radius:10px;padding:5px 6px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.cqs button.on{background:var(--ac);color:var(--act);border-color:transparent}.cg.dk .cqs{display:none}
+/* títulos del HUD: centrados, en negrita y con una línea fina a cada lado que separa un control del siguiente sin añadir alto (no tocan display: acoplado sigue oculto) */
+#cgs .chd{position:relative;justify-content:center;gap:8px;padding:0 28px;min-height:20px}
+#cgs .chd::before,#cgs .chd::after{content:"";flex:1 1 8px;min-width:6px;height:1px;background:color-mix(in srgb,var(--tx) 26%,transparent)}
+#cgs .chd .cl{flex:0 1 auto;margin:0;font-size:13px;font-weight:700;letter-spacing:.01em;color:var(--tx);text-align:center}
+#cgs .chd .dkb{position:absolute;right:0;top:50%;margin:0;transform:translateY(-50%)}
+/* HUD v2 · desacoplados arriba (1 por fila; 2 a la par con línea vertical si S.cpr) · acoplados juntos abajo bajo «Acoplados» */
+#cgs{display:block;max-height:min(42vh,290px)}
+#cgo{display:grid;grid-template-columns:minmax(0,1fr);gap:10px 0}
+#cgs.par #cgo{grid-template-columns:repeat(2,minmax(0,1fr))}
+#cgs.par #cgo .cg:not(.rc){padding-right:12px}
+#cgs.par #cgo .cg.rc{padding-left:12px;border-left:1px solid color-mix(in srgb,var(--tx) 26%,transparent)}
+#cgs.par #cgo .cg.fw{grid-column:1/-1;padding-right:0}
+#cgs.par #cgo .cr{justify-content:center}
+#cgsp{display:flex;align-items:center;gap:8px;margin:12px 0 8px;font-size:11px;font-weight:600;color:var(--mu)}
+#cgsp::before,#cgsp::after{content:"";flex:1;height:1px;background:color-mix(in srgb,var(--tx) 26%,transparent)}
+#cgsp[hidden]{display:none}
+#cgd{display:flex;flex-wrap:wrap;gap:6px}
+#cgd .cg{flex:0 0 auto;max-width:100%}
+#cgd .dkc{display:inline-flex;align-items:center;gap:6px}
+#cgd .dkc span{color:var(--mu);font-weight:500}#cgd .dkc b{font-weight:800}
+#cgd .dkc::after{content:"";flex:none;width:6px;height:6px;margin:2px 0 0 2px;border:solid currentColor;border-width:2px 0 0 2px;transform:rotate(45deg);opacity:.5}
+@media (prefers-reduced-motion:no-preference){#cgs .cg.mv{animation:cgin .28s ease-out}}
+@keyframes cgin{from{opacity:0;transform:translateY(8px)}}
+/* brillo tenue (1 s, se desvanece) en el control que sube al desacoplarlo; solo opacidad, así que también sirve con movimiento reducido */
+#cgs .cg.up{position:relative;isolation:isolate}
+#cgs .cg.up::before{content:"";position:absolute;inset:-2px;z-index:-1;pointer-events:none;border-radius:12px;background:radial-gradient(120% 140% at 50% 50%,color-mix(in srgb,var(--ac) 26%,transparent),color-mix(in srgb,var(--ac) 8%,transparent) 70%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ac) 50%,transparent),inset 0 0 16px color-mix(in srgb,var(--ac) 35%,transparent);animation:cgglow 1s ease-out forwards}
+@keyframes cgglow{0%{opacity:0}10%{opacity:1}35%{opacity:.85}100%{opacity:0}}
+/* ═══ [SECCIÓN 1 · NÚCLEO · tema, estado, render, historial y arranque] ═══ */
+/* ── [GRUPO 1.1 · Tema, acento, piel visual y Cristal] ── */
+/* · [SUBGRUPO 1.1.3 · Pulido de temas y tema Cristal] */
+/* pulido general de temas */
+:root .bar{box-shadow:0 8px 22px -10px #0007,inset 0 1px 0 #ffffff12}
+:root.zlight .bar{box-shadow:0 8px 22px -12px #1a233a40,inset 0 1px 0 #ffffffcc}
+:root .ib{transition:background .15s,transform .1s,box-shadow .15s}:root .ib:active{transform:scale(.93)}
+:root .ib.on{box-shadow:0 0 0 1px color-mix(in srgb,var(--ac) 55%,transparent),0 5px 14px -5px var(--ac)}
+:root .ib:disabled{opacity:.4}
+:root :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+:root .sh{box-shadow:0 -12px 40px -14px #000a}
+:root input[type=range]{accent-color:var(--ac)}
+/* tema Cristal (glassmorphism): paneles translúcidos con desenfoque; .glite = sin blur */
+html.glass body{background:radial-gradient(120% 70% at 12% -8%,color-mix(in srgb,var(--ac) 38%,transparent),transparent 60%),radial-gradient(90% 60% at 100% 105%,color-mix(in srgb,var(--ac) 24%,#7aa2ff 16%),transparent 60%),var(--bg)}
+html.glass .bar,html.glass .sh,html.glass .cd,html.glass #sbar,html.glass #gbar,html.glass #cfm,html.glass #sov,html.glass #tst{-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:0 10px 30px -12px #0008,inset 0 1px 0 #ffffff33}
+html.glass .ov{background:#0006;-webkit-backdrop-filter:blur(12px) brightness(.8);backdrop-filter:blur(12px) brightness(.8)}
+html.glass .ib.on,html.glass .seg button.on,html.glass .cqs button.on{box-shadow:inset 0 1px 0 #fff6,0 6px 16px -6px var(--ac)}
+html.glite .bar,html.glite .sh,html.glite .cd,html.glite #sbar,html.glite #gbar,html.glite #cfm,html.glite #sov,html.glite #tst,html.glite .ov{-webkit-backdrop-filter:none;backdrop-filter:none}
+html.glite .ov{background:#000a}
 
-          # 1) Imagen base cuadrada de 1024 px (si no es cuadrada se centra SIN recortar)
-          "$IM" "${ICON_SRC}[0]" -background none -alpha on -gravity center -resize 1024x1024 -extent 1024x1024 "$T/base.png"
-
-          # 2) Color de fondo
-          if [ "$ICON_BG" = "auto" ]; then
-            PX=$("$IM" "$T/base.png" -format '%[fx:int(255*p{3,3}.r+.5)],%[fx:int(255*p{3,3}.g+.5)],%[fx:int(255*p{3,3}.b+.5)],%[fx:p{3,3}.a]' info:)
-            IFS=, read -r R G B A <<<"$PX"
-            if awk -v a="$A" 'BEGIN{exit !(a>0.99)}'; then BG=$(printf '#%02X%02X%02X' "$R" "$G" "$B"); else BG='#1C252E'; fi
-          else
-            BG="$ICON_BG"
-          fi
-          case "$BG" in '#'[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;; *) echo "::error::ICON_BG debe ser auto o #RRGGBB (ahora: $BG)"; exit 1;; esac
-          BG=$(echo "$BG" | tr 'a-f' 'A-F')
-
-          # 3) Íconos por densidad: normal/redondo (antes de Android 8) y primer plano del adaptativo
-          legacy() { # $1=px  $2=square|round  $3=archivo
-            local S=$1 m
-            if [ "$2" = round ]; then m="circle $((S/2)),$((S/2)) $((S/2)),0"; else m="roundrectangle 0,0 $((S-1)),$((S-1)) $((S*18/100)),$((S*18/100))"; fi
-            "$IM" "$T/base.png" -background "$BG" -alpha remove -alpha off -resize "${S}x${S}" \
-              \( -size "${S}x${S}" xc:none -fill white -draw "$m" \) -alpha set -compose DstIn -composite \
-              -strip +set date:create +set date:modify "$3"
-          }
-          foreground() { # $1=px del lienzo adaptativo (108 dp)  $2=archivo · el dibujo ocupa la zona segura (66/108)
-            local S=$1 C=$(($1*66/108))
-            "$IM" "$T/base.png" -resize "${C}x${C}" -background none -gravity center -extent "${S}x${S}" \
-              -strip +set date:create +set date:modify "$2"
-          }
-          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
-            IFS=: read -r name L F <<<"$d"
-            mkdir -p "$RES/mipmap-$name"
-            legacy "$L" square "$RES/mipmap-$name/ic_launcher.png"
-            legacy "$L" round  "$RES/mipmap-$name/ic_launcher_round.png"
-            foreground "$F"    "$RES/mipmap-$name/ic_launcher_foreground.png"
-          done
-
-          # 4) Definición del ícono adaptativo (Android 8+) y su color de fondo
-          mkdir -p "$RES/mipmap-anydpi-v26" "$RES/values"
-          for f in ic_launcher ic_launcher_round; do
-            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' \
-              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">' \
-              '    <background android:drawable="@color/ic_launcher_background"/>' \
-              '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>' \
-              '</adaptive-icon>' > "$RES/mipmap-anydpi-v26/$f.xml"
-          done
-          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' \
-            "    <color name=\"ic_launcher_background\">$BG</color>" '</resources>' > "$RES/values/ic_launcher_background.xml"
-
-          # 5) Comprobación: si falta algo o el tamaño no es el esperado, la compilación se detiene
-          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
-            IFS=: read -r name L F <<<"$d"
-            for chk in "ic_launcher.png:$L" "ic_launcher_round.png:$L" "ic_launcher_foreground.png:$F"; do
-              f="$RES/mipmap-$name/${chk%%:*}"; w=${chk##*:}
-              [ "$("$IM" "$f" -format '%wx%h' info:)" = "${w}x${w}" ] || { echo "::error::Ícono incorrecto: $f"; exit 1; }
-            done
-          done
-          echo "Íconos generados desde $ICON_SRC (fondo $BG)"
-      # ▲▲▲ FIN DEL PASO ÍCONO ▲▲▲
-
-      - name: Aceptar licencias del SDK de Android
-        run: |
-          SDKM="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-          if [ -x "$SDKM" ]; then yes | "$SDKM" --licenses >/dev/null 2>&1 || true; fi
-
-      - name: Compilar la APK (debug, instalable)
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
-
-      # Firma OPCIONAL con tu propia clave: así cada APK nueva se instala ENCIMA de la anterior
-      # (sin desinstalar y sin perder proyectos). Crea estos 4 secretos en Settings → Secrets → Actions:
-      #   ANDROID_KEYSTORE_BASE64 · ANDROID_KEYSTORE_PASSWORD · ANDROID_KEY_ALIAS · ANDROID_KEY_PASSWORD
-      - name: Firmar la APK con tu clave (solo si existen los secretos)
-        env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          APK=android/app/build/outputs/apk/debug/app-debug.apk
-          if [ -z "$KS_B64" ]; then echo "Sin secretos de firma: se entrega la APK debug sin firma propia"; exit 0; fi
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/zamiko.jks"
-          BT=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/zamiko.jks" --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KEY_PASS" "$APK"
-          "$BT/apksigner" verify "$APK"
-          rm -f "$RUNNER_TEMP/zamiko.jks"
-
-      - name: Subir la APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Zamiko-Draw-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+/* ═══ [SECCIÓN 8 · AJUSTES Y CONTROLES · hojas de ajustes, HUD y paleta rápida] ═══ */
+/* ── [GRUPO 8.1 · Ajustes por herramienta] ── */
+/* · [SUBGRUPO 8.1.3 · Ajustes: categorías anidadas sin desborde horizontal] */
+.tg>.tgh{font-size:12.5px;letter-spacing:.03em;padding:14px 2px;text-align:left}.tgh .ic{width:20px;height:20px;flex:none;color:var(--ac)}.tgh b{min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.tgb .tg>.tgh{font-size:11px;letter-spacing:.06em;padding:10px 2px}.tgb .tg>.tgh .chv{flex:none}
+.tsb{margin:12px 2px 0;padding:0 0 6px;border-bottom:1px solid var(--bd);font-size:12.5px;font-weight:700;color:var(--ac);line-height:1.3;overflow-wrap:anywhere}.tsb:first-child{margin-top:2px}
+.tgb>.cd{background:none;padding:0;margin:0;min-width:0}.tgb>.cd>h4{margin:12px 2px 6px;padding:0 0 6px;border-bottom:1px solid var(--bd);font-size:12.5px;font-weight:700;letter-spacing:.02em;text-transform:none;color:var(--ac)}
+.sh{overflow-x:hidden}.tgb,.tgr,.tl,.tgb .rw,.tgb .chips{min-width:0;max-width:100%}.tgb .chips{flex-wrap:wrap}
+.tgb .seg{flex-wrap:wrap}.tgb .seg button{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.tgb .tlb,.tgb .rw,.tgb .hint,.tgb .tin{overflow-wrap:anywhere}
+</style><style id="ubx-css">/* ═══ [SECCIÓN 2 · PINCELES Y MOTOR DE TRAZO] ═══ *//* ── [GRUPO 2.6 · Pinceles propios (UB)] ── *//* · [SUBGRUPO 2.6.2 · Mis pinceles fijo y pestañas del creador] *//* Mis pinceles fijo + pestañas del creador: solo variables del tema (válido en cristal/transparencia) */
+.bgmy{display:flex;gap:8px;margin:0 0 8px}.bgmy>*{flex:1 1 0;min-width:0;min-height:44px;margin:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bgmb{padding:0 10px;border:1px solid var(--ac,#3EE627);border-radius:12px;background:var(--p2);color:var(--tx);font:700 14px system-ui;cursor:pointer}.bgmb.on{background:var(--ac,#3EE627);color:var(--act,#000)}.bgmb small{font-size:12px;opacity:.8}
+.bgt .bge{right:auto;left:4px}
+#cpo .ubx{display:grid;gap:10px;min-width:0;padding:10px 12px;border-radius:14px;background:#ffffff0d;border:1px solid var(--bd,#444)}
+#cpo .ubsp{width:100%;height:auto;border-radius:10px;display:block}
+#cpo .ubtabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}#cpo .ubtabs button{flex:1 0 auto;min-height:38px;padding:0 10px;border:1px solid var(--bd,#444);border-radius:999px;background:none;color:inherit;font:600 12px system-ui;white-space:nowrap}
+#cpo .ubtabs button.on{background:var(--ac,#3EE627);border-color:var(--ac,#3EE627);color:var(--act,#000)}
+#cpo .ubpn{display:grid;gap:10px;min-width:0}#cpo .ubsl{display:grid;gap:4px;min-width:0;font-size:13px}
+#cpo .ubw{display:grid;grid-template-columns:36px minmax(0,1fr) 36px 58px;gap:6px;align-items:center}#cpo .ubw button{height:36px;border:1px solid var(--bd,#444);border-radius:10px;background:none;color:inherit;font:700 18px system-ui;padding:0}
+#cpo .ubw input[type=number]{width:100%;min-width:0;box-sizing:border-box;height:36px;padding:0 4px;text-align:center;border:1px solid var(--bd,#444);border-radius:10px;background:#0003;color:inherit;font:inherit}/* Editar/Crear pincel: panel SIEMPRE opaco (en tema cristal --p2 es translúcido y dejaba ver el menú de atrás) */
+:root{--ubs:var(--p2,#2b2b2b)}html.glass{--ubs:#272e3b}html.glass.zlight{--ubs:#f1f4f9}
+#cpo .cps.ubs{background:var(--ubs)}
+#cpo .ubac{display:flex;gap:8px}#cpo .ubac button{flex:1;min-width:0;padding:10px 6px;border:1px solid var(--bd,#444);border-radius:12px;background:none;color:inherit;font:600 14px system-ui}#cpo .ubac .ubde{color:#ff6b6b;border-color:#ff6b6b66}
+#cpo .ubit .ubxp{font-size:16px}
+#cpo .ubdt{padding:10px 12px;border-radius:14px;background:#ffffff0d;border:1px solid var(--bd,#444);font-size:13px}#cpo .ubdt summary{cursor:pointer;font-weight:600;min-height:24px}#cpo .ubdt dl{margin:8px 0 0;display:grid;gap:4px}#cpo .ubdt dt{opacity:.7;font-size:12px;margin-top:4px}#cpo .ubdt dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}#cpo .ubdt a{color:var(--ac)}
+/* · [SUBGRUPO 2.6.3 · Diálogos propios (#ubq)] */
+/* diálogos propios (confirmar eliminar · exportar · avisos): por encima de #cpo, opacos */
+#ubq{position:fixed;inset:0;z-index:100000;background:#000c;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;overscroll-behavior:contain}
+#ubq .ubqc{width:min(100%,400px);max-height:100%;overflow:auto;box-sizing:border-box;display:grid;gap:10px;padding:16px;border-radius:18px;background:var(--ubs);color:var(--tx,#eee);border:1px solid var(--bd,#444)}
+#ubq h3{margin:0;font-size:18px}#ubq p,#ubq label{margin:0;font-size:13px;line-height:1.35;overflow-wrap:anywhere}#ubq label{display:grid;gap:4px;font-weight:600}#ubq small{font-weight:400;opacity:.7;text-align:right}
+#ubq input,#ubq textarea{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--bd,#444);background:#0003;color:inherit;font:15px system-ui}#ubq textarea{min-height:84px;resize:vertical}
+#ubq .ubmsg{color:#ff6b6b}#ubq .ubmsg:empty{display:none}
+#ubq .ubrow{display:flex;gap:10px}#ubq .ubrow button{flex:1;min-width:0;padding:12px 8px;border:0;border-radius:12px;font:700 15px system-ui;background:#fff1;color:inherit;box-shadow:inset 0 0 0 1px #fff3}
+#ubq .ubrow .ubok{background:var(--ac,#3ee627);color:var(--act,#000);box-shadow:none}#ubq .ubrow .ubdg{background:#e5484d;color:#fff;box-shadow:none}#ubq button:disabled{opacity:.4}
+/* · [SUBGRUPO 9.3.5 · Inicio con logotipo: fondo fijo #1C252E, variables oscuras propias y botones verde/azul] */
+/* El inicio SIEMPRE usa #1C252E (combina con el verde del logotipo), también en modo claro: sus variables son propias. */
+#menu{--bg:#1C252E;--pn:#26333e;--p2:#2e3d49;--tx:#eef4f1;--mu:#9db0aa;--bd:#38495a;color:var(--tx);color-scheme:dark}
+:root #menu{background:#1C252E}
+#menu h1{margin:0 auto 4px;line-height:0}
+#menu .zlogo{display:block;width:min(64vw,300px);max-height:28vh;height:auto;margin:0 auto;
