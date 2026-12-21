@@ -1,0 +1,2 @@
+APK de Zamiko Draw · compilación #10 (commit e9e58ca).
+Este archivo lo reemplaza cada compilación; también está en Releases → latest.
