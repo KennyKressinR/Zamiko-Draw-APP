@@ -1,31 +1,45 @@
 # ═════════════════════════════════════════════════════════════════════════════
 # ZAMIKO DRAW · APK de Android compilada desde index.html (el MISMO que publica GitHub Pages)
 #
-# ÍCONO DE LA APP  →  el ÚNICO archivo que cambias es:  icon/icon.png
-#   • PNG cuadrado de 1024 × 1024 px (mínimo recomendado 512 × 512).
-#   • Súbelo al repositorio con ESE nombre y en ESA carpeta (reemplaza el anterior).
-#   • Al hacer commit, este workflow se ejecuta solo, regenera TODOS los íconos de
-#     Android (normales, redondos y adaptativos) y deja la APK nueva en «Artifacts».
-#   • No hace falta tocar ningún otro archivo ni carpeta de Android: la carpeta
-#     android/ se crea limpia en cada compilación (reproducible).
+# DÓNDE DESCARGAR LA APK (siempre la más nueva):
+#   Repositorio → Releases → «latest» → Zamiko-Draw.apk   (cada compilación crea un Release NUEVO,
+#   así que la fecha «hace X minutos» siempre es la real). También queda en la rama «apk» y en
+#   Actions → la ejecución → Artifacts.
 #
-# SI YA TIENES un build.yml que funciona y prefieres NO reemplazarlo: copia solo el
-# paso «Generar los íconos de Android…» (marcado con ▼▼▼ / ▲▲▲) justo ANTES del paso
-# que ejecuta ./gradlew, y añade 'icon/**' a on.push.paths si tu archivo usa filtros.
+# CAMBIAR EL ÍCONO: reemplaza  icon/icon.png  (PNG cuadrado 1024 × 1024). Nada más.
+#
+# POR QUÉ ESTE ARCHIVO NO SE «QUEDA ATRASADO»:
+#   1. Se ejecuta con CUALQUIER push (sin filtros de archivos ni de rama), a mano
+#      (Actions → Build Android APK → Run workflow) y cada 6 horas como red de seguridad
+#      (compila solo si index.html/ícono cambiaron respecto al último Release).
+#   2. Siempre compila la ÚLTIMA versión de la rama, incluso con «Re-run all jobs»
+#      (un re-run normal recompila el commit VIEJO: aquí no).
+#   3. Comprueba que el index.html que quedó DENTRO de la APK es idéntico al del repositorio;
+#      si no lo es, la compilación FALLA (rojo) en vez de publicar una APK vieja.
+#   4. Cada APK trae versionCode creciente (se ve en Ajustes de Android → Apps).
+#   5. Avisa en el resumen de la ejecución si hay otros workflows que compilan APK o
+#      si subiste otro .html más nuevo que index.html.
+#
+# SI ANTES TENÍAS OTRO WORKFLOW que compila APK: bórralo o desactívalo (Actions → ese workflow
+# → ⋯ → Disable workflow). Dos workflows compitiendo es una causa típica de «no se actualiza».
 # ═════════════════════════════════════════════════════════════════════════════
 name: Build Android APK
 
 on:
   push:
-    branches: [main, master]
-    paths:
-      - 'index.html'
-      - 'icon/**'
-      - '.github/workflows/build.yml'
+    branches-ignore: ['apk']
   workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+
+# Una sola compilación a la vez; la más nueva reemplaza a una anterior (un push nuevo cancela
+# una ejecución atascada). La comprobación programada nunca cancela una compilación en curso.
+concurrency:
+  group: build-apk
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   APP_NAME: "Zamiko Draw"
@@ -37,24 +51,109 @@ env:
   # (si el borde es transparente usa #1C252E) · o fija uno, p. ej. "#1C252E".
   ICON_BG: "auto"
   CAP_VERSION: "6"
+  KEEP_RELEASES: "8"
+  # "true" = si el index.html dentro de la APK no coincide con el del repositorio, la compilación falla.
+  STRICT_VERIFY: "true"
 
 jobs:
-  apk:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  plan:
+    name: ¿Hay algo nuevo que compilar?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.d.outputs.build }}
     steps:
-      - name: Descargar el repositorio
+      - name: Descargar la última versión de la rama
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
-      - name: Comprobar archivos de entrada
+      - name: Decidir
+        id: d
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          test -f index.html || { echo "::error::Falta index.html en la raíz del repositorio"; exit 1; }
-          if [ -f "$ICON_SRC" ]; then echo "Ícono base: $ICON_SRC"; else echo "::warning::No existe $ICON_SRC; se usará el ícono por defecto de Capacitor"; fi
+          set -euo pipefail
+          test -f index.html || { echo "::error title=Falta index.html::Sube tu HTML a la raíz del repositorio con el nombre index.html"; exit 1; }
+          SRC_SHA=$({ cat index.html; if [ -f "$ICON_SRC" ]; then cat "$ICON_SRC"; fi; if [ -f .github/workflows/build.yml ]; then cat .github/workflows/build.yml; fi; } | sha256sum | cut -d' ' -f1)
+          BUILD=true; WHY="evento $GITHUB_EVENT_NAME: se compila siempre"
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            LAST=$(gh release view --json body --jq .body 2>/dev/null || true)
+            LAST_SHA=$(printf '%s' "$LAST" | grep -oE 'source sha256: [0-9a-f]{64}' | head -1 | awk '{print $3}' || true)
+            if [ -n "$LAST_SHA" ] && [ "$LAST_SHA" = "$SRC_SHA" ]; then BUILD=false; WHY="la APK publicada ya contiene este index.html e ícono"
+            else WHY="no hay APK publicada o está desactualizada: se compila"; fi
+          fi
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "### Comprobación: compilar = $BUILD" >> "$GITHUB_STEP_SUMMARY"
+          echo "$WHY" >> "$GITHUB_STEP_SUMMARY"
 
+  build:
+    name: Compilar y publicar la APK
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # ── 1. SIEMPRE lo más nuevo de la rama (también en «Re-run all jobs») ──
+      - name: Descargar la última versión de la rama
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Diagnóstico · qué se va a compilar
+        run: |
+          set -euo pipefail
+          test -f index.html || { echo "::error title=Falta index.html::Sube tu HTML a la raíz del repositorio con el nombre index.html"; exit 1; }
+          grep -qi '<html' index.html || { echo "::error title=index.html no parece una página web::Revisa que subiste el archivo correcto"; exit 1; }
+          COMMIT=$(git rev-parse HEAD)
+          HTML_SHA=$(sha256sum index.html | cut -d' ' -f1)
+          SRC_SHA=$({ cat index.html; if [ -f "$ICON_SRC" ]; then cat "$ICON_SRC"; fi; if [ -f .github/workflows/build.yml ]; then cat .github/workflows/build.yml; fi; } | sha256sum | cut -d' ' -f1)
+          VERSION_CODE=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"; TAG="build-${GITHUB_RUN_NUMBER}"
+          if [ "$GITHUB_RUN_ATTEMPT" != "1" ]; then VERSION_NAME="${VERSION_NAME}.${GITHUB_RUN_ATTEMPT}"; TAG="${TAG}-${GITHUB_RUN_ATTEMPT}"; fi
+          {
+            echo "COMMIT=$COMMIT"; echo "HTML_SHA=$HTML_SHA"; echo "SRC_SHA=$SRC_SHA"
+            echo "VERSION_CODE=$VERSION_CODE"; echo "VERSION_NAME=$VERSION_NAME"; echo "TAG=$TAG"
+          } >> "$GITHUB_ENV"
+          S="$GITHUB_STEP_SUMMARY"
+          {
+            echo "## APK de Zamiko Draw · compilación #${GITHUB_RUN_NUMBER}"
+            echo "- Rama: \`${GITHUB_REF_NAME}\` · commit: \`${COMMIT:0:7}\` · evento: \`${GITHUB_EVENT_NAME}\` · intento: ${GITHUB_RUN_ATTEMPT}"
+            echo "- index.html (sha256): \`${HTML_SHA:0:16}…\` · versión de la APK: \`${VERSION_NAME}\` (código ${VERSION_CODE})"
+          } >> "$S"
+          if [ "$GITHUB_RUN_ATTEMPT" != "1" ]; then
+            echo "::notice title=Re-run::Esta es una repetición. Se compila la ÚLTIMA versión de la rama (${COMMIT:0:7}), no el commit viejo de la ejecución original."
+            echo "- ℹ️ Repetición de una ejecución: se compiló lo más nuevo de la rama." >> "$S"
+          fi
+          if [ -d android ]; then
+            echo "::warning title=Carpeta android/ en el repositorio::Se ignora: la APK se crea limpia en cada compilación a partir de index.html."
+            echo "- ⚠️ El repositorio tiene una carpeta \`android/\`: se ignora (la APK se genera desde cero)." >> "$S"
+          fi
+          OTHERS=$(grep -liE 'gradlew|assemble(Debug|Release)|cap add android|gh-release|\.apk' .github/workflows/*.y*ml 2>/dev/null | grep -v '/build\.yml$' || true)
+          if [ -n "$OTHERS" ]; then
+            echo "::warning title=Hay otros workflows que parecen compilar APK::$(echo $OTHERS) — desactívalos para que no se pisen."
+            echo "- ⚠️ Otros workflows que parecen compilar APK: $(echo $OTHERS). Desactívalos (Actions → ⋯ → Disable workflow)." >> "$S"
+          fi
+          shopt -s nullglob
+          IDX=$(gh api -X GET "repos/${GITHUB_REPOSITORY}/commits" -f path=index.html -f per_page=1 -f sha="${GITHUB_REF_NAME}" --jq '.[0].commit.committer.date' 2>/dev/null || true)
+          for f in *.html; do
+            [ "$f" = index.html ] && continue
+            D=$(gh api -X GET "repos/${GITHUB_REPOSITORY}/commits" -f path="$f" -f per_page=1 -f sha="${GITHUB_REF_NAME}" --jq '.[0].commit.committer.date' 2>/dev/null || true)
+            if [ -n "$D" ] && [ -n "$IDX" ] && [[ "$D" > "$IDX" ]]; then
+              echo "::warning title=Otro HTML más nuevo que index.html::«$f» se modificó DESPUÉS de index.html. La APK se compila SOLO de index.html: si «$f» es tu versión nueva, renómbralo a index.html."
+              echo "- ⚠️ «$f» es más nuevo que index.html. La APK se compila solo de index.html." >> "$S"
+            fi
+          done
+
+      # ── 2. Herramientas ──
       - name: Instalar Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Instalar Java
         uses: actions/setup-java@v4
@@ -62,11 +161,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Preparar la web (index.html y el ícono)
+      # ── 3. Web → proyecto Android (siempre desde cero: nada guardado que pueda quedar viejo) ──
+      - name: Preparar la web (index.html, ícono y sello de la compilación)
         run: |
+          set -euo pipefail
           rm -rf www && mkdir -p www
           cp index.html www/index.html
           if [ -d icon ]; then cp -r icon www/icon; fi
+          printf '{"commit":"%s","run":%s,"attempt":%s,"indexSha256":"%s"}\n' "$COMMIT" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "$HTML_SHA" > www/build-info.json
 
       - name: Instalar Capacitor
         run: |
@@ -76,6 +178,7 @@ jobs:
 
       - name: Crear el proyecto Android
         run: |
+          rm -rf android
           cat > capacitor.config.json <<EOF
           {
             "appId": "${APP_ID}",
@@ -85,6 +188,14 @@ jobs:
           EOF
           npx cap add android
           npx cap sync android
+
+      - name: Versión de la APK (cada compilación sube el número)
+        run: |
+          G=android/app/build.gradle
+          sed -i -E "s/^([[:space:]]*)versionCode[[:space:]]+[0-9]+/\1versionCode ${VERSION_CODE}/; s/^([[:space:]]*)versionName[[:space:]]+\"[^\"]*\"/\1versionName \"${VERSION_NAME}\"/" "$G"
+          if [ "$(grep -cE "versionCode ${VERSION_CODE}|versionName \"${VERSION_NAME}\"" "$G")" != 2 ]; then
+            echo "::warning title=Versión de la APK::No pude fijar versionCode/versionName en $G (la plantilla cambió). La APK se compila igual."
+          fi
 
       - name: Permisos de archivos y medios (guardar imágenes, vídeos, GIF y proyectos)
         run: |
@@ -176,13 +287,15 @@ jobs:
           echo "Íconos generados desde $ICON_SRC (fondo $BG)"
       # ▲▲▲ FIN DEL PASO ÍCONO ▲▲▲
 
+      # ── 4. Compilar ──
       - name: Aceptar licencias del SDK de Android
         run: |
-          SDKM="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-          if [ -x "$SDKM" ]; then yes | "$SDKM" --licenses >/dev/null 2>&1 || true; fi
+          SDKM="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKM" ]; then yes | timeout 120 "$SDKM" --licenses >/dev/null 2>&1 || true; fi
 
       - name: Compilar la APK (debug, instalable)
         working-directory: android
+        timeout-minutes: 20
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
@@ -200,14 +313,102 @@ jobs:
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           if [ -z "$KS_B64" ]; then echo "Sin secretos de firma: se entrega la APK debug sin firma propia"; exit 0; fi
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/zamiko.jks"
-          BT=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -1)
+          BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" sign --ks "$RUNNER_TEMP/zamiko.jks" --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KEY_PASS" "$APK"
           "$BT/apksigner" verify "$APK"
           rm -f "$RUNNER_TEMP/zamiko.jks"
 
-      - name: Subir la APK
+      # ── 5. Comprobar que la APK trae EXACTAMENTE tu index.html (si no, falla en rojo) ──
+      - name: Verificar el contenido de la APK
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          T=$(mktemp -d); FAIL=0
+          fail() { echo "::error title=La APK no es la esperada::$1"; FAIL=1; }
+          [ -s "$APK" ] || { echo "::error title=No hay APK::La compilación no generó $APK"; exit 1; }
+          unzip -tq "$APK" >/dev/null 2>&1 || fail "El archivo APK está dañado."
+          if unzip -p "$APK" assets/public/index.html > "$T/index.apk" 2>/dev/null; then
+            IN_APK=$(sha256sum "$T/index.apk" | cut -d' ' -f1)
+            [ "$IN_APK" = "$HTML_SHA" ] || fail "El index.html dentro de la APK (${IN_APK:0:12}…) NO coincide con el del repositorio (${HTML_SHA:0:12}…)."
+          else
+            fail "La APK no contiene assets/public/index.html."
+          fi
+          if unzip -p "$APK" assets/public/build-info.json > "$T/info.json" 2>/dev/null; then
+            grep -q "\"commit\":\"$COMMIT\"" "$T/info.json" || fail "El sello de compilación de la APK no es de este commit."
+          else
+            fail "La APK no contiene el sello build-info.json."
+          fi
+          BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"/build-tools/* 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$BT" ] && [ -x "$BT/aapt2" ]; then
+            B=$("$BT/aapt2" dump badging "$APK" 2>/dev/null | head -1 || true)
+            case "$B" in *"name='$APP_ID'"*"versionCode='$VERSION_CODE'"*) ;; *) echo "::warning title=Versión o id de la APK::Esperaba $APP_ID / código $VERSION_CODE y la APK dice: $B";; esac
+          fi
+          if [ "$FAIL" = 1 ]; then
+            if [ "$STRICT_VERIFY" = "true" ]; then exit 1; fi
+            echo "::warning::STRICT_VERIFY=false: se continúa aunque la verificación falló."
+          fi
+          echo "- ✅ Verificado: la APK contiene exactamente tu index.html (\`${HTML_SHA:0:12}…\`) del commit \`${COMMIT:0:7}\`." >> "$GITHUB_STEP_SUMMARY"
+
+      # ── 6. Publicar (con fecha NUEVA cada vez) ──
+      - name: Preparar el archivo de la APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/Zamiko-Draw.apk
+          ls -l dist/Zamiko-Draw.apk
+
+      - name: Guardar la APK como artefacto de la ejecución
         uses: actions/upload-artifact@v4
         with:
-          name: Zamiko-Draw-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Zamiko-Draw-APK-${{ github.run_number }}-${{ github.run_attempt }}
+          path: dist/Zamiko-Draw.apk
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Publicar Release nuevo (queda como «latest»)
+        run: |
+          set -euo pipefail
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Zamiko-Draw.apk"
+          {
+            echo "APK de Zamiko Draw · compilación #${GITHUB_RUN_NUMBER} · versión ${VERSION_NAME}"
+            echo
+            echo "- Rama: ${GITHUB_REF_NAME} · commit: ${COMMIT}"
+            echo "- index.html sha256: ${HTML_SHA}"
+            echo "- source sha256: ${SRC_SHA}"
+            echo "- Compilada: $(date -u +'%Y-%m-%d %H:%M UTC')"
+            echo
+            echo "Descarga siempre la más nueva: ${URL}"
+          } > dist/notes.md
+          gh release create "$TAG" dist/Zamiko-Draw.apk --target "$COMMIT" --title "Zamiko Draw ${VERSION_NAME} (compilación #${GITHUB_RUN_NUMBER})" --notes-file dist/notes.md --latest
+          # Limpieza: conserva solo los últimos KEEP_RELEASES Releases «build-*» (no toca los demás)
+          gh release list --limit 100 --json tagName,createdAt > dist/releases.json
+          python3 - "$KEEP_RELEASES" dist/releases.json > dist/old-tags.txt <<'PY'
+          import json, sys
+          keep = int(sys.argv[1])
+          rs = [r for r in json.load(open(sys.argv[2])) if r['tagName'].startswith('build-')]
+          rs.sort(key=lambda r: r['createdAt'], reverse=True)
+          print('\n'.join(r['tagName'] for r in rs[keep:]))
+          PY
+          while read -r old; do
+            [ -n "$old" ] || continue
+            gh release delete "$old" --yes --cleanup-tag || echo "::warning::No pude borrar el Release viejo $old"
+          done < dist/old-tags.txt
+          echo "- ✅ Release publicado: **$TAG** → ${URL}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Segundo lugar donde ver la APK: un archivo en la rama «apk» (un solo commit, sin historial que crezca).
+      - name: Publicar también en la rama «apk»
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          REMOTE="${APK_REMOTE:-https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git}"
+          W=$(mktemp -d)
+          cp dist/Zamiko-Draw.apk "$W/Zamiko-Draw.apk"
+          printf 'APK de Zamiko Draw · compilación #%s (commit %s).\nEste archivo lo reemplaza cada compilación; también está en Releases → latest.\n' "$GITHUB_RUN_NUMBER" "${COMMIT:0:7}" > "$W/LEEME.txt"
+          cd "$W"
+          git init -q -b apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "APK compilación #${GITHUB_RUN_NUMBER} (commit ${COMMIT:0:7})"
+          git push -q -f "$REMOTE" apk
+          echo "- ✅ Rama \`apk\` actualizada." >> "$GITHUB_STEP_SUMMARY"
