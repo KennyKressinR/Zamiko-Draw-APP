@@ -1,5 +1,29 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<script>/* DIAGNÓSTICO DE ARRANQUE · si la app falla al abrir, en vez de quedar en blanco muestra aquí el error (se puede copiar y enviar). Lo da por terminado el ÚLTIMO script de la página (marca data-zk-boot en <html>). */
+(function(){var Z=window.__zkBoot={errs:[],ok:0,shown:0};
+function add(m){if(Z.errs.length<6)Z.errs.push(String(m).slice(0,500))}
+window.addEventListener('error',function(e){if(Z.ok||e.target!==window)return;add((e.message||'Error')+(e.filename?' ('+String(e.filename).split('/').pop()+':'+e.lineno+':'+e.colno+')':''))},true);
+window.addEventListener('unhandledrejection',function(e){if(Z.ok)return;var r=e.reason;add('Promesa rechazada: '+((r&&(r.message||r))||'?'))});
+Z.show=function(why){if(Z.shown)return;Z.shown=1;try{
+ var d=document,env=['Navegador: '+navigator.userAgent,'Dirección: '+String(location.href).slice(0,90),'Contexto seguro: '+(window.isSecureContext?'sí':'no'),'Capacitor: '+(window.Capacitor?'sí':'no'),'Pantalla: '+innerWidth+'×'+innerHeight+' x'+(window.devicePixelRatio||1)];
+ try{localStorage.setItem('zk_t','1');localStorage.removeItem('zk_t');env.push('localStorage: ok')}catch(x){env.push('localStorage: FALLA')}
+ env.push('IndexedDB: '+(window.indexedDB?'ok':'NO'));
+ var txt=(Z.errs.length?Z.errs.join('\n\n'):'(sin mensajes de error: la app no terminó de cargar)')+'\n\n'+env.join('\n');
+ var h=d.createElement('div');h.id='zkBootErr';h.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;background:#14181d;color:#e8edf2;font:14px/1.45 system-ui,sans-serif;padding:18px;overflow:auto;box-sizing:border-box';
+ function el(t,css,s){var n=d.createElement(t);n.style.cssText=css||'';if(s)n.textContent=s;return n}
+ h.appendChild(el('div','font-size:19px;font-weight:700;margin:4px 0 8px','Zamiko Draw no pudo arrancar bien'));
+ h.appendChild(el('div','',why+'. Haz una captura de esta pantalla y envíala a quien te ayuda con la app: con eso se arregla rápido.'));
+ h.appendChild(el('pre','white-space:pre-wrap;word-break:break-word;background:#0b0e12;border-radius:10px;padding:12px;margin:14px 0;font:12px/1.4 ui-monospace,monospace;color:#ffb4a8',txt));
+ var row=el('div','display:flex;flex-wrap:wrap;gap:8px');
+ function btn(s,fn){var b=el('button','font:600 14px system-ui,sans-serif;padding:11px 14px;border-radius:12px;border:1px solid #3a434d;background:#232b33;color:#e8edf2',s);b.type='button';b.onclick=fn;row.appendChild(b)}
+ btn('Reintentar',function(){location.reload()});
+ btn('Copiar detalles',function(){try{navigator.clipboard.writeText(txt)}catch(x){}});
+ btn('Restablecer ajustes',function(){try{localStorage.removeItem('fcS2')}catch(x){}location.reload()});
+ btn('Seguir de todos modos',function(){if(h.parentNode)h.parentNode.removeChild(h)});
+ h.appendChild(row);d.documentElement.appendChild(h)}catch(x){}};
+setTimeout(function(){if(!Z.ok){document.documentElement.setAttribute('data-zk-boot','hang');Z.show('La app no terminó de cargar')}},12000);
+})()</script>
 <meta name="theme-color" content="#ededed">
 <script>/* Claro por defecto: pinta las superficies claras antes del primer fotograma (applyTheme las reemplaza al arrancar) */try{var _q=JSON.parse(localStorage.fcS2||"{}"),_m=_q.md==null?1:_q.md|0;if(_m===1||(_m===0&&matchMedia("(prefers-color-scheme: light)").matches&&!(_q.bgs>0))){var _s=document.documentElement.style;if(!(_q.bgs>0)){_s.setProperty("--bg","#ededed");_s.setProperty("--pn","#fff");_s.setProperty("--p2","#f4f4f4");_s.setProperty("--tx","#1a1a1a");_s.setProperty("--mu","#6b6b6b");_s.setProperty("--bd","#dcdcdc");_s.colorScheme="light"}}}catch(_e){}</script>
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
@@ -27,6 +51,7 @@
    ── GRUPO 0.5 · Utilidades visuales globales
         0.5.1  C L0418  Transiciones y movimiento reducido
         0.5.2  J L4266  Relleno visual de deslizadores (2.º script) · 1 enlaces o bloques de eventos
+        0.5.3  J      Diagnóstico de arranque (__zkBoot, 1.er script de la cabecera y último de la página): si algo falla al abrir muestra el error en pantalla · marca data-zk-boot en <html>
    ── GRUPO 0.6 · Tinta adaptativa (iconos SVG y muestras de color)
         0.6.1  J      Iconos SVG y muestras que se adaptan a lo que tienen detrás (también sobre el lienzo) · contiene: zkInk (run), backdrop, sampleCanvas, pick, swatches
         0.6.2  C      Estilo de la tinta adaptativa y anillos de muestras (--ink, --swr, --bpb)
@@ -874,25 +899,4 @@ html.glite .ov{background:#000a}
 #cpo .ubtabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}#cpo .ubtabs button{flex:1 0 auto;min-height:38px;padding:0 10px;border:1px solid var(--bd,#444);border-radius:999px;background:none;color:inherit;font:600 12px system-ui;white-space:nowrap}
 #cpo .ubtabs button.on{background:var(--ac,#3EE627);border-color:var(--ac,#3EE627);color:var(--act,#000)}
 #cpo .ubpn{display:grid;gap:10px;min-width:0}#cpo .ubsl{display:grid;gap:4px;min-width:0;font-size:13px}
-#cpo .ubw{display:grid;grid-template-columns:36px minmax(0,1fr) 36px 58px;gap:6px;align-items:center}#cpo .ubw button{height:36px;border:1px solid var(--bd,#444);border-radius:10px;background:none;color:inherit;font:700 18px system-ui;padding:0}
-#cpo .ubw input[type=number]{width:100%;min-width:0;box-sizing:border-box;height:36px;padding:0 4px;text-align:center;border:1px solid var(--bd,#444);border-radius:10px;background:#0003;color:inherit;font:inherit}/* Editar/Crear pincel: panel SIEMPRE opaco (en tema cristal --p2 es translúcido y dejaba ver el menú de atrás) */
-:root{--ubs:var(--p2,#2b2b2b)}html.glass{--ubs:#272e3b}html.glass.zlight{--ubs:#f1f4f9}
-#cpo .cps.ubs{background:var(--ubs)}
-#cpo .ubac{display:flex;gap:8px}#cpo .ubac button{flex:1;min-width:0;padding:10px 6px;border:1px solid var(--bd,#444);border-radius:12px;background:none;color:inherit;font:600 14px system-ui}#cpo .ubac .ubde{color:#ff6b6b;border-color:#ff6b6b66}
-#cpo .ubit .ubxp{font-size:16px}
-#cpo .ubdt{padding:10px 12px;border-radius:14px;background:#ffffff0d;border:1px solid var(--bd,#444);font-size:13px}#cpo .ubdt summary{cursor:pointer;font-weight:600;min-height:24px}#cpo .ubdt dl{margin:8px 0 0;display:grid;gap:4px}#cpo .ubdt dt{opacity:.7;font-size:12px;margin-top:4px}#cpo .ubdt dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}#cpo .ubdt a{color:var(--ac)}
-/* · [SUBGRUPO 2.6.3 · Diálogos propios (#ubq)] */
-/* diálogos propios (confirmar eliminar · exportar · avisos): por encima de #cpo, opacos */
-#ubq{position:fixed;inset:0;z-index:100000;background:#000c;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;overscroll-behavior:contain}
-#ubq .ubqc{width:min(100%,400px);max-height:100%;overflow:auto;box-sizing:border-box;display:grid;gap:10px;padding:16px;border-radius:18px;background:var(--ubs);color:var(--tx,#eee);border:1px solid var(--bd,#444)}
-#ubq h3{margin:0;font-size:18px}#ubq p,#ubq label{margin:0;font-size:13px;line-height:1.35;overflow-wrap:anywhere}#ubq label{display:grid;gap:4px;font-weight:600}#ubq small{font-weight:400;opacity:.7;text-align:right}
-#ubq input,#ubq textarea{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--bd,#444);background:#0003;color:inherit;font:15px system-ui}#ubq textarea{min-height:84px;resize:vertical}
-#ubq .ubmsg{color:#ff6b6b}#ubq .ubmsg:empty{display:none}
-#ubq .ubrow{display:flex;gap:10px}#ubq .ubrow button{flex:1;min-width:0;padding:12px 8px;border:0;border-radius:12px;font:700 15px system-ui;background:#fff1;color:inherit;box-shadow:inset 0 0 0 1px #fff3}
-#ubq .ubrow .ubok{background:var(--ac,#3ee627);color:var(--act,#000);box-shadow:none}#ubq .ubrow .ubdg{background:#e5484d;color:#fff;box-shadow:none}#ubq button:disabled{opacity:.4}
-/* · [SUBGRUPO 9.3.5 · Inicio con logotipo: fondo fijo #1C252E, variables oscuras propias y botones verde/azul] */
-/* El inicio SIEMPRE usa #1C252E (combina con el verde del logotipo), también en modo claro: sus variables son propias. */
-#menu{--bg:#1C252E;--pn:#26333e;--p2:#2e3d49;--tx:#eef4f1;--mu:#9db0aa;--bd:#38495a;color:var(--tx);color-scheme:dark}
-:root #menu{background:#1C252E}
-#menu h1{margin:0 auto 4px;line-height:0}
-#menu .zlogo{display:block;width:min(64vw,300px);max-height:28vh;height:auto;margin:0 auto;
+#cpo .ubw{display:grid;grid-template-columns:36px minmax(0,1fr) 36px 58px;gap:6px;align-items:center}#cpo .ubw button{height:36px;border:1px solid var
